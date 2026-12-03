@@ -45,11 +45,11 @@
         "nixpkgsUnstable": "nixpkgsUnstable"
       },
       "locked": {
-        "lastModified": 1795099593,
-        "narHash": "sha256-zrCzx3YlNX++4ocb69ko1FiOl0rQ/XTcpyd/ty1jbaU=",
+        "lastModified": 1796309391,
+        "narHash": "sha256-QiOaYZpjyY4eVsJr5l+H/f2f8IMM134OWpTjd/hKung=",
         "ref": "refs/heads/main",
-        "rev": "01b588ec50831bce9e57aed623901f49846ec791",
-        "revCount": 497,
+        "rev": "d3b7e65b0a2f74fae4154b3b4758497a563410b3",
+        "revCount": 767,
         "type": "git",
         "url": "https://github.com/denialwm/denial"
       },
@@ -61,17 +61,17 @@
     "denialApps": {
       "flake": false,
       "locked": {
-        "lastModified": 1795096166,
-        "narHash": "sha256-6IYLY5B9+uFlfMTeWX20NdF2ccJapZ/Iqb48oNKiU64=",
+        "lastModified": 1795999454,
+        "narHash": "sha256-9N7m/o5u1z1c8QcMbYDtpETG2EAfY03wBWOskV0ASBU=",
         "owner": "denialwm",
         "repo": "denial-apps",
-        "rev": "17c39126fa40546a2adaefb152025b420da0ffa9",
+        "rev": "7bc75edd92f346eb2ab216afcbfab606575930fc",
         "type": "github"
       },
       "original": {
         "owner": "denialwm",
         "repo": "denial-apps",
-        "rev": "17c39126fa40546a2adaefb152025b420da0ffa9",
+        "rev": "7bc75edd92f346eb2ab216afcbfab606575930fc",
         "type": "github"
       }
     },
@@ -99,10 +99,10 @@
         ]
       },
       "locked": {
-        "lastModified": 1795168368,
-        "narHash": "sha256-D35n2Q2v1KrlF9LS/pFl8Z3EBMJW6qvPw5q4HMbXXLg=",
+        "lastModified": 1796026689,
+        "narHash": "sha256-D95UsazXHYGv3cCKoiKAdkWttY+IewbtrCy1IB/b7rQ=",
         "ref": "refs/heads/master",
-        "rev": "44761d4f745b95e037458a0e57133c5700c8e320",
+        "rev": "b4b178f363e2e301a6137d734414b1c0182690aa",
         "shallow": true,
         "type": "git",
         "url": "https://git.nju.edu.cn/nix-mirror/disko.git"
@@ -187,17 +187,17 @@
     "gpuiTouch": {
       "flake": false,
       "locked": {
-        "lastModified": 1794998425,
-        "narHash": "sha256-+xI36HEenWxpNqnoFfU2iR9UWIoK6iHCjw3bmf+rZN4=",
+        "lastModified": 1795815489,
+        "narHash": "sha256-e38SPsX9bEbIvCK7pAxbwTPE9qh2ypkQ2YPtCFPfGzo=",
         "owner": "denialwm",
         "repo": "gpui-touch",
-        "rev": "c6d856299c3206311045e5135abb4dc0455e97d2",
+        "rev": "c43cd83e664437d70fff17aaf631e6a714e9cd3c",
         "type": "github"
       },
       "original": {
         "owner": "denialwm",
         "repo": "gpui-touch",
-        "rev": "c6d856299c3206311045e5135abb4dc0455e97d2",
+        "rev": "c43cd83e664437d70fff17aaf631e6a714e9cd3c",
         "type": "github"
       }
     },
@@ -208,11 +208,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795018746,
-        "narHash": "sha256-glQAHvZGgBVjzGIWgIZYSf3X10gvtO2LPR4rtyP/Soc=",
+        "lastModified": 1795690694,
+        "narHash": "sha256-9QjYnidlKg7EtcPkr07D3epP7I1WuVBfA5nk47+I5dc=",
         "ref": "refs/heads/master",
-        "rev": "33475966110df258f52d05ec4d4cd6394637cbb9",
-        "revCount": 2930,
+        "rev": "ec39df522f291a1da3bee80d3ff67d99c57a17b0",
+        "revCount": 2941,
         "type": "git",
         "url": "https://gitee.com/mirrors/nixos-hardware"
       },
@@ -228,10 +228,10 @@
         ]
       },
       "locked": {
-        "lastModified": 1795366757,
-        "narHash": "sha256-Tp4Kh4R7ID1f2mMCDlb2PiFQ/DZZsnXB2u2juWN+TT4=",
+        "lastModified": 1796309565,
+        "narHash": "sha256-iWVYnOfaPAyAwOsmObU2mZxdvAm70yruQ+hnThl5syw=",
         "ref": "refs/heads/master",
-        "rev": "3b8140d21fa0a70b1b38c2ed29853dfe686234a6",
+        "rev": "782454e2b534532bf0dfbd23227cd9c98a7a7f28",
         "shallow": true,
         "type": "git",
         "url": "https://git.nju.edu.cn/nix-mirror/home-manager.git"
@@ -329,11 +329,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795345257,
-        "narHash": "sha256-p1dA8lUFQTLJfDI2gaTZQ+CcMKw3nxvyHNbwpVMy2rY=",
+        "lastModified": 1796022594,
+        "narHash": "sha256-Qe8pt4CGwko+PM9q69RPUXo2SzxUH7IRA0hUMj6rzn4=",
         "ref": "refs/heads/main",
-        "rev": "905f3e6f1e78165e79457c0bbe7ec4b885a5fce1",
-        "revCount": 661,
+        "rev": "dc814325a5da6712f1eaa5f99cfa5f9ce4aa3cb5",
+        "revCount": 665,
         "type": "git",
         "url": "https://git.nju.edu.cn/nix-mirror/nix-index-database.git"
       },
@@ -384,10 +384,10 @@
     },
     "nixpkgs-lib": {
       "locked": {
-        "lastModified": 1795321040,
-        "narHash": "sha256-u58viGYadc6FdnAYiO30nEHUZLNt4EoS7w/KoZ540QA=",
+        "lastModified": 1795928076,
+        "narHash": "sha256-2/n+aJ69nHqhMh3//zNOzohEu5bI29vtIhtXQ6Cns3M=",
         "ref": "refs/heads/master",
-        "rev": "97d9a1dd84558f1fcab969db3fb0953c03fed7cc",
+        "rev": "052e13f3a0d2defdd6ac5024c21fc127d1da09ee",
         "shallow": true,
         "type": "git",
         "url": "https://git.nju.edu.cn/nix-mirror/nixpkgs.lib.git"
@@ -432,10 +432,10 @@
     },
     "nixpkgs_3": {
       "locked": {
-        "lastModified": 1795249095,
-        "narHash": "sha256-8JDgyVvWUZg5m9hNlL8Ge9aT647ng3Ukc8NPMiKNTPQ=",
+        "lastModified": 1796090349,
+        "narHash": "sha256-5srci57zsJ5GoJXaLjCpxTUI/D8FJTt+uDCcC4gMcC0=",
         "ref": "nixpkgs-unstable",
-        "rev": "93a9ed0a866099a230ed5146a5bb7d16fd5c9b14",
+        "rev": "478c8314389ef60a6286b825d8ab363ab62f73bd",
         "shallow": true,
         "type": "git",
         "url": "https://git.nju.edu.cn/nix-mirror/nixpkgs.git"
@@ -449,11 +449,11 @@
     },
     "nixpkgs_4": {
       "locked": {
-        "lastModified": 1793977579,
-        "narHash": "sha256-WrSODdZFVIs/Hh2NzC0bY+ROByi0bATg8WfePX8dPj8=",
+        "lastModified": 1796020869,
+        "narHash": "sha256-jUnXp3BS27F5TjsJ9xoY1wd+FWLFX8XU2AI+4c2gSBo=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "4fe25e12eb9f4c744966dd3de5a05246cf098601",
+        "rev": "7687e73ff4391c39d61e37f5628756e47bfb0cdf",
         "type": "github"
       },
       "original": {
@@ -472,10 +472,10 @@
         "systems": "systems_2"
       },
       "locked": {
-        "lastModified": 1794943345,
-        "narHash": "sha256-1d33ym1V/UxX9pcNbrpG0/P8riFHE8VuVAc3T8WN52I=",
+        "lastModified": 1796144338,
+        "narHash": "sha256-4gPWTIkBtpaCcMT4cdCvWtgMEJ0x4HTLpZMoA9AnIoA=",
         "ref": "refs/heads/main",
-        "rev": "b67578f451bd779e79ec42f8153a403421a4b266",
+        "rev": "7d41d2cb455a3f1426e36339832b032731ef7d8b",
         "shallow": true,
         "type": "git",
         "url": "https://git.nju.edu.cn/nix-mirror/nixvim.git"
@@ -615,11 +615,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795353384,
-        "narHash": "sha256-cq+xxk2kbsRAW+eVDisdhFcPOCpBOgxvOlao5C0VWhQ=",
+        "lastModified": 1796159864,
+        "narHash": "sha256-tp8QFp7Wvta8KVfpiJuoLbgxNOFAUxOF7yOY0ke2SXQ=",
         "ref": "refs/heads/main",
-        "rev": "68699d7c8320be745877b51ed3c63e347b4d1b81",
-        "revCount": 161,
+        "rev": "7ba3446e789143e9c0cf20f7afdada298acb0d71",
+        "revCount": 174,
         "type": "git",
         "url": "https://github.com/panxuc/fcitx5-wetypex"
       },

@@ -15,11 +15,11 @@
 }:
 let
   pname = "pdfcraft";
-  version = "0.22.0";
+  version = "0.23.2";
 
   src = fetchurl {
     url = "https://github.com/storytold/pdfcraft/releases/download/v${version}/pdfcraft-${version}-linux-x86_64.AppImage";
-    hash = "sha256-dx9hsHqvjMF+c8sfk/vohSbyewqoL/MtBxDiw3X0kkg=";
+    hash = "sha256-jZL9p9L20MYct1PwJUVBl6X0ttD+kPps6If9Kgp6VFk=";
   };
 
   appimageContents = appimageTools.extract {
