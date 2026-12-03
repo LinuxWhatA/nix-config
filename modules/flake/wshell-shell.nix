@@ -11,7 +11,7 @@ _: {
 
         nativeBuildInputs = with pkgs; [
           # 交叉编译器只在产出 PE 时才用得上
-          pkgsCross.mingwW64.stdenv.cc
+          pkgsCross.mingw-msvcrt-x86_64.stdenv.cc
           nixfmt
 
           # staging 带 WoW64，32 位 verb 也要能跑

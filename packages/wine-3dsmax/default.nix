@@ -61,6 +61,9 @@ let
   # 上游修好后删掉 err-dcomp 恢复完整错误输出；其余错误仍保留以便响亮失败。
   defaultWineDebug = "-all,err+all,err-dcomp";
 
+  # why 见 buildPhase 里那条注释。
+  mingwLib = "${pkgsCross.mingw-msvcrt-x86_64.windows.mcfgthreads}/lib";
+
   runtimeTools = [
     patchedWine
     winetricks
@@ -85,7 +88,7 @@ stdenvNoCC.mkDerivation {
     gnumake
     bash
     python3
-    pkgsCross.mingwW64.stdenv.cc
+    pkgsCross.mingw-msvcrt-x86_64.stdenv.cc
   ];
 
   dontConfigure = true;
@@ -128,7 +131,10 @@ stdenvNoCC.mkDerivation {
   buildPhase = ''
     runHook preBuild
     make -C tools all \
-      CC="x86_64-w64-mingw32-gcc -L${pkgsCross.mingwW64.windows.mcfgthreads}/lib"
+      CC="x86_64-w64-mingw32-gcc -L${mingwLib}"
+    # 关窗看门狗：跑在 prefix 里的 Windows 侧小工具，判据与理由见源文件注释。
+    x86_64-w64-mingw32-gcc -O2 -municode -Wall -Wextra \
+      -o maxwatch.exe ${./maxwatch.c} -L${mingwLib}
     runHook postBuild
   '';
 
@@ -142,12 +148,13 @@ stdenvNoCC.mkDerivation {
     cp -L ${dxvk.bin}/x32/*.dll $out/share/wine-3dsmax/dxvk/x86/
     install -m644 ${monoMsi} $out/share/wine-3dsmax/wine-mono-11.3.0-x86.msi
     install -m755 ${./setup-runtimes.sh} $out/share/wine-3dsmax/scripts/setup-runtimes.sh
-    patchShebangs $out/share/wine-3dsmax/scripts/setup-runtimes.sh
-    # 语言是逐 prefix 的注册表状态，重装 3ds Max 会丢；固化成子命令，新 prefix 跑一次即可。
+    # 语言是逐 prefix 的注册表状态，重装 3ds Max 会丢；固化成子命令，新 prefix 跑一次即可，不必抄 reg add。
     install -m755 ${./set-ui-language.sh} $out/share/wine-3dsmax/scripts/set-ui-language.sh
-    patchShebangs $out/share/wine-3dsmax/scripts/set-ui-language.sh
-    # 被 source 的库（不执行）：按名字找 3dsmax.exe，set-ui-language 用它判断实例是否在跑。
+    # 被 source 的库（不执行）：按名字找 3dsmax.exe，cleanup/running 与 set-ui-language 共用。
     install -m644 ${./procscan.sh} $out/share/wine-3dsmax/scripts/procscan.sh
+    patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language}.sh
+    # 关窗后进程不退的兜底看门狗：由 wine-3dsmax run 在 prefix 里拉起。
+    install -m755 maxwatch.exe $out/share/wine-3dsmax/tools/maxwatch.exe
 
     install -m755 ${./wine-3dsmax.sh} $out/bin/wine-3dsmax
     patchShebangs $out/bin/wine-3dsmax
