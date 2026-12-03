@@ -91,6 +91,14 @@ wine-3dsmax-wine reg add "HKCU\\$R" /v CurrentLanguage  /t REG_SZ /d CHS /f
 wine-3dsmax-wine reg add "HKCU\\$R" /v DefaultLanguage  /t REG_SZ /d CHS /f
 ```
 
+> 本仓把上面这串写入固化成子命令（`packages/wine-3dsmax/set-ui-language.sh`）：
+> `wine-3dsmax set-ui-language [chs|enu]`（默认 `chs`）。它按 `HKLM\Software\Autodesk\3dsMax`
+> 下的版本键枚举，不只认 `28.0`；CHS/ENU 两条 `LanguagesInstalled` 都补齐，只改 `HKCU` 的
+> `CurrentLanguage`/`DefaultLanguage`，因此来回切换无需重跑任何安装。语言是逐 prefix 的注册表
+> 状态：换 prefix 或重装 3ds Max 后要再跑一次；应用运行中写入会被它退出时按内存判定覆盖，
+> 故脚本检测到**本 prefix** 里有 `3dsmax.exe` 在跑就直接失败（别的 prefix 里开着 3ds Max 不影响，
+它改不到这里的注册表）。
+
 ## 5. 验证结果
 
 - 应用启动后**写回 `CurrentLanguage=CHS`**（不再强制 ENU），并使用 `CHS` 配置目录

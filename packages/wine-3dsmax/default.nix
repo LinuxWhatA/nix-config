@@ -143,6 +143,11 @@ stdenvNoCC.mkDerivation {
     install -m644 ${monoMsi} $out/share/wine-3dsmax/wine-mono-11.3.0-x86.msi
     install -m755 ${./setup-runtimes.sh} $out/share/wine-3dsmax/scripts/setup-runtimes.sh
     patchShebangs $out/share/wine-3dsmax/scripts/setup-runtimes.sh
+    # 语言是逐 prefix 的注册表状态，重装 3ds Max 会丢；固化成子命令，新 prefix 跑一次即可。
+    install -m755 ${./set-ui-language.sh} $out/share/wine-3dsmax/scripts/set-ui-language.sh
+    patchShebangs $out/share/wine-3dsmax/scripts/set-ui-language.sh
+    # 被 source 的库（不执行）：按名字找 3dsmax.exe，set-ui-language 用它判断实例是否在跑。
+    install -m644 ${./procscan.sh} $out/share/wine-3dsmax/scripts/procscan.sh
 
     install -m755 ${./wine-3dsmax.sh} $out/bin/wine-3dsmax
     patchShebangs $out/bin/wine-3dsmax

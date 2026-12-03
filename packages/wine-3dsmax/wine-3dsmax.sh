@@ -16,6 +16,7 @@ usage() {
   set-named-user                   设为 Autodesk 账号授权
   setup-webview2                   WebView2 参数与 DLL 覆盖
   set-privacy-consent [0|1] [0|1]  记录隐私选项，避开首次启动对话框
+  set-ui-language [chs|enu]        补全 LanguagesInstalled 并切换 UI 语言（默认 chs）
   install-launcher                 生成桌面图标与 .max 文件关联
   install-url-handler              单独注册 URL 回调
   adsk-url-handler <url>           浏览器回调转发（通常由桌面 handler 调用）
@@ -33,7 +34,7 @@ EOF
 
 stages=(
   setup-runtimes setup-prefix install-licensing install-max-msi install-identity-manager
-  set-named-user setup-webview2 set-privacy-consent install-launcher
+  set-named-user setup-webview2 set-privacy-consent set-ui-language install-launcher
   install-url-handler adsk-url-handler
 )
 
