@@ -4,7 +4,13 @@
 set -euo pipefail
 source "$(dirname "$(readlink -f "$0")")/env.sh"
 
-[ -f "$WINEPREFIX/system.reg" ] || wineboot -i
+# 建 prefix 时 wine 按 wine.inf 的 RegisterDlls 注册 mscoree；它找不到 mono 就拉起
+# `control.exe appwiz.cpl install_mono`，也就是那个"Wine Mono 安装器"对话框（wineboot 阶段触发，
+# 交互式会一直等点击、无人值守就是挂死）。这一趟先钉住 mscoree，紧接着的 msiexec 会把 mono 装上，
+# 此后正常运行时 mscoree 能找到它，不再弹也不再刷 err:mscoree。
+if [ ! -f "$WINEPREFIX/system.reg" ]; then
+  WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}mscoree=d" wineboot -i
+fi
 winetricks -q win10
 
 for dll in d3d8 d3d9 d3d10core d3d11 dxgi; do

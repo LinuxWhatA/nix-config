@@ -14,6 +14,7 @@
   shared-mime-info,
   desktop-file-utils,
   coreutils,
+  gawk,
   gnused,
   gnugrep,
   gnumake,
@@ -73,6 +74,7 @@ let
     shared-mime-info
     desktop-file-utils
     coreutils
+    gawk # setup-webview2 用 awk 解析 reg query；缺它时读不到版本，会静默判"未装"并反复重装
     gnused
     gnugrep
   ];
@@ -123,7 +125,9 @@ stdenvNoCC.mkDerivation {
                      'Exec=wine-3dsmax adsk-url-handler %u'
     substituteInPlace scripts/setup-prefix.sh \
       --replace-fail 'winetricks -q win10 dxvk' \
-                     '"$REPO/scripts/setup-runtimes.sh"'
+                     '"$REPO/scripts/setup-runtimes.sh"' \
+      --replace-fail '[ -f "$WINEPREFIX/system.reg" ] || wineboot -i' \
+                     '[ -f "$WINEPREFIX/system.reg" ] || WINEDLLOVERRIDES="''${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}mscoree=d" wineboot -i'
   '';
 
   # sigcheck.exe 供安装流程校验 Identity Manager 安装包；预编译可免去运行时 mingw 与写 store。
@@ -148,11 +152,17 @@ stdenvNoCC.mkDerivation {
     cp -L ${dxvk.bin}/x32/*.dll $out/share/wine-3dsmax/dxvk/x86/
     install -m644 ${monoMsi} $out/share/wine-3dsmax/wine-mono-11.3.0-x86.msi
     install -m755 ${./setup-runtimes.sh} $out/share/wine-3dsmax/scripts/setup-runtimes.sh
+    # 覆盖上游同名脚本：上游只写注册表，假定 Runtime 已由 setup-prefix 从介质装好；
+    # 这里补"缺则按 介质 → cache → 联网 取安装包"（理由见脚本头注释）。
+    # 上游正文改名保留，由我们的脚本末尾转交，避免把写覆盖的兼容知识复制成第二份。
+    mv $out/share/wine-3dsmax/scripts/setup-webview2.sh \
+       $out/share/wine-3dsmax/scripts/setup-webview2-upstream.sh
+    install -m755 ${./setup-webview2.sh} $out/share/wine-3dsmax/scripts/setup-webview2.sh
     # 语言是逐 prefix 的注册表状态，重装 3ds Max 会丢；固化成子命令，新 prefix 跑一次即可，不必抄 reg add。
     install -m755 ${./set-ui-language.sh} $out/share/wine-3dsmax/scripts/set-ui-language.sh
     # 被 source 的库（不执行）：按名字找 3dsmax.exe，cleanup/running 与 set-ui-language 共用。
     install -m644 ${./procscan.sh} $out/share/wine-3dsmax/scripts/procscan.sh
-    patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language}.sh
+    patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language,setup-webview2}.sh
     # 关窗后进程不退的兜底看门狗：由 wine-3dsmax run 在 prefix 里拉起。
     install -m755 maxwatch.exe $out/share/wine-3dsmax/tools/maxwatch.exe
 

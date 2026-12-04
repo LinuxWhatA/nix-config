@@ -30,7 +30,8 @@ usage() {
   install-max-msi                  装 3dsMax.msi
   install-identity-manager         装 ODIS + Identity Manager 与 adskidmgr:// 回调
   set-named-user                   设为 Autodesk 账号授权
-  setup-webview2                   WebView2 参数与 DLL 覆盖
+  setup-webview2                   装 WebView2 Runtime（缺时按 介质 → cache → 联网 取）并写参数与 DLL 覆盖；
+                                   3ds Max 在跑时拒绝执行（安装会替换运行时文件）
   set-privacy-consent [0|1] [0|1]  记录隐私选项，避开首次启动对话框
   set-ui-language [chs|enu]        补全 LanguagesInstalled 并切换 UI 语言（默认 chs）
   install-launcher                 生成桌面图标与 .max 文件关联
