@@ -13,43 +13,34 @@ usage() {
   cat <<'EOF'
 用法: wine-3dsmax [子命令] [参数…]
 
-  run [file.max…]                  启动 3ds Max 2027（默认子命令）；顺带在 prefix 里起窗口看门狗：
-                                   本 prefix 连续 10s 没有可见的 3ds Max 窗口，就结束该 prefix 的
-                                   所有 3dsmax.exe（并行实例按 prefix 一起算，不是按份）
-                                   退出时收干本 prefix——前提是机器上已无 3dsmax.exe；
-                                   应用还活着就只提示一句、不动手
-                                   （MAXWATCH=0 关看门狗，MAXWATCH_TIMEOUT=3..3600 改收尾秒数）
-  kill                             收干本 prefix 的 wine 会话：会一并结束同 prefix 里的所有实例
-  running                          列出正在跑的 3dsmax.exe（没在跑时退出码 1）
-  maxwatch [参数…]                 直接跑 prefix 内的窗口看门狗（`maxwatch --dump` 看它眼里的窗口，
-                                   用来标定"辅助窗口到底算不算可见"）
-                                   标定用；run 那边的 MAXWATCH* 开关只管 run
-  setup-runtimes                   离线装随包的 DXVK 与 wine-mono（新建 prefix 用）
-  setup-prefix                     建 prefix，装 VC++/.NET 8/10/WebView2 + 随包运行时
+运行
+  run [file.max…]                  启动 3ds Max；顺带在 prefix 里起窗口看门狗：本 prefix 连续 10s
+                                   没有可见窗口就结束所有 3dsmax.exe，退出时收干本 prefix。
+                                   MAXWATCH=0 关看门狗，MAXWATCH_TIMEOUT=3..3600 改收尾秒数
+  kill                             收干本 prefix 的 wine 会话（会一并结束同 prefix 的所有实例）
+  running                          列出在跑的 3dsmax.exe（没在跑时退出码 1）
+  maxwatch [参数…]                 直接跑看门狗（--dump 看它眼里的窗口，用来标定"什么算可见"）
+
+安装（按此顺序；setup-runtimes 先跑，prefix 由它建）
+  setup-runtimes                   离线装随包的 DXVK 与 wine-mono
+  setup-prefix                     往已有 prefix 装 VC++/.NET 8/10/WebView2（要 MAXSRC 指向解开的介质）
   install-licensing                装 Autodesk Desktop Licensing
   install-max-msi                  装 3dsMax.msi
   install-identity-manager         装 ODIS + Identity Manager 与 adskidmgr:// 回调
   set-named-user                   设为 Autodesk 账号授权
-  setup-webview2                   装 WebView2 Runtime（缺时按 介质 → cache → 联网 取）并写参数与 DLL 覆盖；
-                                   3ds Max 在跑时拒绝执行（安装会替换运行时文件）
-  set-privacy-consent [0|1] [0|1]  记录隐私选项，避开首次启动对话框
-  set-ui-language [chs|enu]        补全 LanguagesInstalled 并切换 UI 语言（默认 chs）
-  set-dpi [96..480]                设置 Windows DPI（默认 168，对齐桌面 1.75 缩放；setup-runtimes 已自动设一次）
+  setup-webview2                   装 WebView2 Runtime（缺时按 介质 → cache → 联网 取）并写参数与 DLL 覆盖
   install-launcher                 生成桌面图标与 .max 文件关联
+
+设置与调试
+  set-dpi [96..480]                Windows DPI（默认 168，对齐桌面 1.75 缩放）
+  set-ui-language [chs|enu]        UI 语言（默认 chs）
+  set-privacy-consent [0|1] [0|1]  记录隐私选项，避开首次启动对话框
   install-url-handler              单独注册 URL 回调
-  adsk-url-handler <url>           浏览器回调转发（通常由桌面 handler 调用）
+  adsk-url-handler <url>           浏览器回调转发
   --help                           显示本帮助
 
-  安装介质目录由 MAXSRC 指定（默认 ~/3dsmax-setup），prefix 由 WINEPREFIX 指定
-  （默认 ~/.wine-3dsmax）；补丁版 Wine 已由 Nix 构建，无需 build-wine.sh 等步骤；
-  DXVK 与 wine-mono 随包自带，新建 prefix 时执行 setup-runtimes 即可离线装配。
-  首次安装按 setup-prefix → install-licensing → install-max-msi →
-  install-identity-manager → set-named-user → setup-webview2 → install-launcher 顺序执行。
-  补丁 Wine 也可单独用：wine-3dsmax-wine，同目录还有 wine-3dsmax-wineserver 等配套工具。
-  kill 只作用于 WINEPREFIX 指向的 prefix；关窗不退由 prefix 里的 maxwatch.exe 兜底——
-  它判的是"有没有用户能看见的窗口"，不经 X、也不按进程名扫全机（见 packages/wine-3dsmax/maxwatch.c）。
-  安装目录按 "3ds Max 2027" 取路径；实际装的是别的版本时，让该目录指向真实安装目录
-  （drive_c 内软链），否则这里会报找不到 exe，补丁 wine 的 cd 也会失败。
+  MAXSRC 默认 ~/3dsmax-setup，WINEPREFIX 默认 ~/.wine-3dsmax；装的是别的版本时，
+  run 会自动把 "3ds Max 2027" 软链到实际装的那个目录（如 2026）。
 EOF
 }
 
@@ -59,13 +50,13 @@ stages=(
   install-url-handler adsk-url-handler
 )
 
-case "${1:-run}" in
-  -h | --help)
+case "${1:-}" in
+  "" | -h | --help)
     usage
     exit 0
     ;;
   run)
-    [[ $# -eq 0 ]] || shift
+    shift
     ;;
   running)
     # 给别的脚本与人工排障用：有正在跑的实例则列出 pid 并退 0，否则退 1。
@@ -79,7 +70,6 @@ case "${1:-run}" in
     ;;
   kill)
     # wineserver 的锁按 prefix 目录命名（server.c 的 init_server_dir），-k 天生只作用于本 prefix。
-    export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-3dsmax}"
     status=0
     wineserver -k 2>/dev/null || status=$?
     case $status in
@@ -94,7 +84,6 @@ case "${1:-run}" in
     ;;
   maxwatch)
     shift
-    export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-3dsmax}"
     exec wine "$MAX_REPO/tools/maxwatch.exe" "$@"
     ;;
   *)
@@ -112,6 +101,15 @@ esac
 
 prefix="${WINEPREFIX:-$HOME/.wine-3dsmax}"
 export WINEPREFIX="$prefix"
+
+# 上游脚本、桌面项、看门狗都按 …/Autodesk/3ds Max 2027 找程序，而 2026 的介质装出来是
+# …/3ds Max 2026。启动前桥一次：只有 2026 在、2027 连链接都没有时才建（相对软链，prefix
+# 可以整体搬走）；2027 已存在（真的装了 2027，或之前建过链接）就原样走。
+autodesk="$prefix/drive_c/Program Files/Autodesk"
+if [[ -d "$autodesk/3ds Max 2026" && ! -e "$autodesk/3ds Max 2027" && ! -L "$autodesk/3ds Max 2027" ]]; then
+  ln -s "3ds Max 2026" "$autodesk/3ds Max 2027"
+fi
+
 exe="$prefix/drive_c/Program Files/Autodesk/3ds Max 2027/3dsmax.exe"
 if [[ ! -f "$exe" ]]; then
   echo "未找到 $exe" >&2
