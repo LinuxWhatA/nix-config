@@ -160,9 +160,11 @@ stdenvNoCC.mkDerivation {
     install -m755 ${./setup-webview2.sh} $out/share/wine-3dsmax/scripts/setup-webview2.sh
     # 语言是逐 prefix 的注册表状态，重装 3ds Max 会丢；固化成子命令，新 prefix 跑一次即可，不必抄 reg add。
     install -m755 ${./set-ui-language.sh} $out/share/wine-3dsmax/scripts/set-ui-language.sh
+    # 同上：DPI 也是逐 prefix 的注册表状态（LogPixels），默认 168 对齐桌面 1.75 缩放。
+    install -m755 ${./set-dpi.sh} $out/share/wine-3dsmax/scripts/set-dpi.sh
     # 被 source 的库（不执行）：按名字找 3dsmax.exe，cleanup/running 与 set-ui-language 共用。
     install -m644 ${./procscan.sh} $out/share/wine-3dsmax/scripts/procscan.sh
-    patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language,setup-webview2}.sh
+    patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language,set-dpi,setup-webview2}.sh
     # 关窗后进程不退的兜底看门狗：由 wine-3dsmax run 在 prefix 里拉起。
     install -m755 maxwatch.exe $out/share/wine-3dsmax/tools/maxwatch.exe
 

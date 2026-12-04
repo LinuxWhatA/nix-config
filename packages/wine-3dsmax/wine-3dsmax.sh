@@ -34,6 +34,7 @@ usage() {
                                    3ds Max 在跑时拒绝执行（安装会替换运行时文件）
   set-privacy-consent [0|1] [0|1]  记录隐私选项，避开首次启动对话框
   set-ui-language [chs|enu]        补全 LanguagesInstalled 并切换 UI 语言（默认 chs）
+  set-dpi [96..480]                设置 Windows DPI（默认 168，对齐桌面 1.75 缩放；setup-runtimes 已自动设一次）
   install-launcher                 生成桌面图标与 .max 文件关联
   install-url-handler              单独注册 URL 回调
   adsk-url-handler <url>           浏览器回调转发（通常由桌面 handler 调用）
@@ -44,8 +45,7 @@ usage() {
   DXVK 与 wine-mono 随包自带，新建 prefix 时执行 setup-runtimes 即可离线装配。
   首次安装按 setup-prefix → install-licensing → install-max-msi →
   install-identity-manager → set-named-user → setup-webview2 → install-launcher 顺序执行。
-  补丁 Wine 也可单独用：wine-3dsmax-wine，同目录还有 wine-3dsmax-winepath、
-  wine-3dsmax-wineserver 等配套工具；默认 WINEPREFIX 为 ~/.wine-3dsmax，可由外部覆盖。
+  补丁 Wine 也可单独用：wine-3dsmax-wine，同目录还有 wine-3dsmax-wineserver 等配套工具。
   kill 只作用于 WINEPREFIX 指向的 prefix；关窗不退由 prefix 里的 maxwatch.exe 兜底——
   它判的是"有没有用户能看见的窗口"，不经 X、也不按进程名扫全机（见 packages/wine-3dsmax/maxwatch.c）。
   安装目录按 "3ds Max 2027" 取路径；实际装的是别的版本时，让该目录指向真实安装目录
@@ -55,7 +55,7 @@ EOF
 
 stages=(
   setup-runtimes setup-prefix install-licensing install-max-msi install-identity-manager
-  set-named-user setup-webview2 set-privacy-consent set-ui-language install-launcher
+  set-named-user setup-webview2 set-privacy-consent set-ui-language set-dpi install-launcher
   install-url-handler adsk-url-handler
 )
 

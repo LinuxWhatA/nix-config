@@ -32,5 +32,8 @@ mono="$REPO/wine-mono-11.3.0-x86.msi"
 if [ ! -d "$WINEPREFIX/drive_c/windows/mono/mono-2.0" ]; then
   wine msiexec /i "$(winepath -w "$mono")" /q
 fi
+# DPI 也是逐 prefix 的注册表状态（LogPixels）。放在这里而不是 setup-prefix：setup-runtimes 才是
+# "离线装配 prefix"的入口，单独跑也生效；默认 168 对齐桌面 1.75 缩放。
+"$REPO/scripts/set-dpi.sh"
 wineserver -w
 echo "DXVK 与 wine-mono 已装到 $WINEPREFIX"
