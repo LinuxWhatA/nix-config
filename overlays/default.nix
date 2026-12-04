@@ -99,11 +99,52 @@ let
       sed -i 's|/nix/store/[^ ]*/bin/winapps |winapps |g' setup.sh
     '';
   });
+  # DXVK 3.x 在 3ds Max 线框档有回归：滚轮缩放一次之后对象就不再被绘制（放大缩回都不恢复）。
+  # 实测 2.7.1 无此问题，故这里固定版本；wine-3dsmax 只用到 .bin 输出里的 x64/x32 DLL。
+  # 排查过程见 docs/wine-3dsmax-wireframe-depth.md。
+  dxvk-wine-3dsmax =
+    let
+      version = "2.7.1";
+    in
+    prev.stdenvNoCC.mkDerivation {
+      # 与 nixpkgs 的 dxvk / dxvk_2 在 store 名上分开：它们也叫 dxvk-<版本>，看日志时认不出谁是谁
+      pname = "dxvk-wine-3dsmax";
+      inherit version;
+      src = prev.fetchurl {
+        url = "https://github.com/doitsujin/dxvk/releases/download/v${version}/dxvk-${version}.tar.gz";
+        hash = "sha256-2Fznx59X7NdlqqG55wB8uHXm/en20zHfeZvOc9UTzoc=";
+      };
+      # 同时给出 out：stdenv 的 fixup 阶段需要有非 dev 输出可指，只留 bin 会报 _assignFirst
+      outputs = [
+        "out"
+        "bin"
+      ];
+      dontBuild = true;
+      # 发布包自带预编译 DLL，按包内约定的 x64/x32 布局摆好即可
+      installPhase = ''
+        mkdir -p $bin
+        cp -a x64 x32 $bin/
+      '';
+      meta = {
+        description = "DXVK ${version} 预编译 DLL（仅供 wine-3dsmax 固定版本）";
+        homepage = "https://github.com/doitsujin/dxvk";
+        license = prev.lib.licenses.zlib;
+        platforms = [ "x86_64-linux" ];
+      };
+    };
+
+  # 需要给 callPackage 补参的包登记在这里；不登记就走裸 callPackage。
+  # 用查表而不是在通用 map 里写 if，是为了加第二个包时不用再动那段结构。
+  packageArgs = {
+    wine-3dsmax = {
+      dxvk = dxvk-wine-3dsmax;
+    };
+  };
 in
 (builtins.listToAttrs (
   map (name: {
     inherit name;
-    value = prev.callPackage ../packages/${name} { };
+    value = prev.callPackage ../packages/${name} (packageArgs.${name} or { });
   }) (builtins.attrNames (builtins.readDir ../packages))
 ))
 // {
