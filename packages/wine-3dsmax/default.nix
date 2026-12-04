@@ -5,7 +5,6 @@
   fetchurl,
   makeWrapper,
   wineWow64Packages,
-  winetricks,
   dxvk,
   curl,
   python3,
@@ -22,7 +21,7 @@
   ...
 }:
 let
-  # 随包附带，新建 prefix 时离线装配，省去运行时再走 winetricks 下载。
+  # 随包附带，新建 prefix 时离线装配，省去运行时再下载。
   monoMsi = fetchurl {
     url = "https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-x86.msi";
     hash = "sha256-3y38FmXCURiC58q9Vur9DAo9lOWn6G+Wknf2wYnUGNM=";
@@ -67,7 +66,6 @@ let
 
   runtimeTools = [
     patchedWine
-    winetricks
     curl
     python3
     xdg-utils
@@ -103,8 +101,6 @@ stdenvNoCC.mkDerivation {
                      'export WINEPREFIX="''${WINEPREFIX:-$HOME/.wine-3dsmax}"' \
       --replace-fail 'export WINEROOT="$HOME/opt/wine-11.0-patched/usr/lib/wine-vanilla-11.0"' \
                      'export WINEROOT="${patchedWine}"' \
-      --replace-fail 'export PATH="$WINEROOT/bin:$PATH"' \
-                     'export PATH="$WINEROOT/bin:${lib.makeBinPath runtimeTools}:$PATH"' \
       --replace-fail 'export LOGS="$REPO/logs"' \
                      'export LOGS="''${XDG_STATE_HOME:-$HOME/.local/state}/wine-3dsmax/logs"' \
       --replace-fail 'export WINEDEBUG="''${WINEDEBUG:--all,err+all}"' \
@@ -123,9 +119,11 @@ stdenvNoCC.mkDerivation {
     substituteInPlace scripts/install-url-handler.sh \
       --replace-fail 'Exec="$REPO/scripts/adsk-url-handler.sh" %u' \
                      'Exec=wine-3dsmax adsk-url-handler %u'
+    # Wine 11 默认 prefix 即 Win10，DXVK 由 setup-runtimes 钉住 2.7.1 版本，所以这行直接删空。
+    # 但 wineboot 那行保留，并且钉住 mscoree：正常流程里 setup-runtimes 已建好 prefix、这里短路，
+    # 只有"先跑 setup-prefix"的误用才会走到——那时若没这个覆盖就会弹 Wine Mono 安装器并挂住。
     substituteInPlace scripts/setup-prefix.sh \
-      --replace-fail 'winetricks -q win10 dxvk' \
-                     '"$REPO/scripts/setup-runtimes.sh"' \
+      --replace-fail 'winetricks -q win10 dxvk' "" \
       --replace-fail '[ -f "$WINEPREFIX/system.reg" ] || wineboot -i' \
                      '[ -f "$WINEPREFIX/system.reg" ] || WINEDLLOVERRIDES="''${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}mscoree=d" wineboot -i'
   '';
@@ -146,6 +144,11 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
     mkdir -p $out/share/wine-3dsmax $out/bin
     cp -a docs patches scripts tools LICENSE README.md $out/share/wine-3dsmax/
+    # 上游给"自建 wine / Gentoo 源码树"准备的脚本在本仓没有调用点（extract-icons.py 与
+    # install-max-msi.bat 仍被 install-launcher / install-max-msi 用着，别一起删）。
+    # README 与 docs/JOURNAL.md 里对它们的提及是上游文档的原文，按上游保留、不跟着改写。
+    rm -f $out/share/wine-3dsmax/scripts/{build-wine,deploy,make-wine-tree}.sh \
+          $out/share/wine-3dsmax/scripts/patched-modules.txt
 
     mkdir -p $out/share/wine-3dsmax/dxvk/{x64,x86}
     cp -L ${dxvk.bin}/x64/*.dll $out/share/wine-3dsmax/dxvk/x64/
@@ -194,7 +197,7 @@ stdenvNoCC.mkDerivation {
   };
 
   meta = with lib; {
-    description = "Autodesk 3ds Max 2027 的补丁版 Wine 11.0 与安装/启动脚本";
+    description = "Autodesk 3ds Max 的补丁版 Wine 11.0 与安装/启动脚本";
     homepage = "https://github.com/cl0nazepamm/3dsmax-wine";
     license = with licenses; [
       mit

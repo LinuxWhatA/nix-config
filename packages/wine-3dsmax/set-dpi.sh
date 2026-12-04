@@ -31,7 +31,6 @@ wine reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d "$dpi" /f
 
 # 注册表改动要等 wineserver 退出才落盘。-w 等的是"所有 wine 进程退出"，Max 开着就等不到；
 # 值本身已在会话内存里（下次启动照样读到），所以超时只提示、不当失败。
-if ! timeout 15 wineserver -w; then
-  echo "警告：$WINEPREFIX 的 wine 会话 15s 内没退干净，DPI 值可能尚未落盘（本会话内仍已生效）。" >&2
-fi
+timeout 15 wineserver -w ||
+  echo "警告：$WINEPREFIX 的 wine 会话 15s 内没退干净（wineserver -w 退出码 $?），DPI 值可能尚未落盘（本会话内仍已生效）。" >&2
 echo "Windows DPI 已设为 $dpi（已运行的 3ds Max 需重启才生效）"
