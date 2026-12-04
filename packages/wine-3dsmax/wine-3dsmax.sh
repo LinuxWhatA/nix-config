@@ -144,10 +144,10 @@ case ${MAXWATCH:-1} in
   *)
     # 原样透传会被 maxwatch 的 _wtoi 静默吞掉（abc→0→夹到 1s，写成毫秒→上万秒），两个方向都是
     # "误判即硬杀"，所以在 shell 侧先校验。
-    timeout_s=${MAXWATCH_TIMEOUT:-10}
+    timeout_s=${MAXWATCH_TIMEOUT:-30}
     if [[ ! $timeout_s =~ ^[0-9]+$ ]] || ((10#$timeout_s < 3 || 10#$timeout_s > 3600)); then
-      echo "MAXWATCH_TIMEOUT 需要 3..3600 的整数秒（收到 '$timeout_s'），按 10 秒处理" >&2
-      timeout_s=10
+      echo "MAXWATCH_TIMEOUT 需要 3..3600 的整数秒（收到 '$timeout_s'），按 30 秒处理" >&2
+      timeout_s=30
     fi
     mkdir -p "$LOGS"
     wine "$MAX_REPO/tools/maxwatch.exe" --timeout "$timeout_s" --interval 1000 \
