@@ -118,6 +118,20 @@ stdenvNoCC.mkDerivation {
     substituteInPlace scripts/install-url-handler.sh \
       --replace-fail 'Exec="$REPO/scripts/adsk-url-handler.sh" %u' \
                      'Exec=wine-3dsmax adsk-url-handler %u'
+    # 上游 run-3dsmax.sh 没有 set -e：cd 失败还会接着跑 wine ./3dsmax.exe，报错会变成"找不到
+    # ./3dsmax.exe"。补一条 || exit 1，目录不对时当场说清是哪个目录。锚定上游原文（2027）写、
+    # 放在下面 2027→2026 全局替换之前：替换后原文就不存在了，也让这条 --replace-fail 只依赖上游、
+    # 不依赖 sed 的产物。
+    substituteInPlace scripts/run-3dsmax.sh \
+      --replace-fail 'cd "$WINEPREFIX/drive_c/Program Files/Autodesk/3ds Max 2027"' \
+                     'cd "$WINEPREFIX/drive_c/Program Files/Autodesk/3ds Max 2027" || exit 1'
+    # 本机装的是 2026，上游把安装目录、MSI 安装目标、桌面项标识、几处 "unpacked 3ds Max 2027
+    # media" 的报错文案全写死 2027。路径统一换掉后，"装进去的目录"和"各处去找的目录"是同一个，
+    # 不必再在 drive_c 里给 2027 建软链；文案也跟着改，免得报错把人指向错版本。
+    # 必须放在上面所有 --replace-fail 之后：那些按上游原文（含 2027）匹配。
+    grep -rl '3ds Max 2027\|2027-wine' scripts | xargs -r sed -i \
+      -e 's|3ds Max 2027|3ds Max 2026|g' \
+      -e 's|-2027-wine|-2026-wine|g'
     # Wine 11 默认 prefix 即 Win10，DXVK 由 setup-runtimes 钉住 2.7.1 版本，所以这行直接删空。
     # 但 wineboot 那行保留，并且钉住 mscoree：正常流程里 setup-runtimes 已建好 prefix、这里短路，
     # 只有"先跑 setup-prefix"的误用才会走到——那时若没这个覆盖就会弹 Wine Mono 安装器并挂住。

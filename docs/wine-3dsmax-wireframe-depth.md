@@ -83,9 +83,11 @@ spirv-tools 一整套依赖得现编（`nix build --dry-run` 会拉出一长串�
 9. **别把诊断脚本留在 `scripts/startup/`**：`delete objects` 之类会在每次启动重跑，是最强的假阳性来源。
 10. **插桩要判空**：在 `CopyResource` / `CopySubresourceRegion` 里直接 `GetImage()->handle()`
     曾把 Max 打崩（弹"程序错误"）。
-11. 上游脚本仍按 `…/Autodesk/3ds Max 2027` 找程序，而 2026 的介质可能装成 `…/3ds Max 2026`：
-    `wine-3dsmax run` 启动前会补一条相对软链（有 2026、无 2027 时），不用手工 `ln -s`。
-    授权身份（`--pk/--pv`、`ADLM_PRODKEY`）仍是上游的 2027 键 `128S1`，没有跟着目录改。
+11. 安装目录在构建期就统一成 2026：`postPatch` 里对 `scripts/` 全局替换 `3ds Max 2027` →
+    `3ds Max 2026`、`-2027-wine` → `-2026-wine`（目录、MSI 的 `INSTALLDIR`、桌面项 `EXE`/`Name`/
+    文件名、几处 media 报错文案），`run-3dsmax.sh` 的 `cd` 另加了 `|| exit 1`。prefix 里不再需要
+    给 `3ds Max 2027` 建软链。授权身份（`--pk/--pv`、`ADLM_PRODKEY`）仍是上游的 2027 键
+    `128S1`，没有跟着目录改。
 
 ---
 

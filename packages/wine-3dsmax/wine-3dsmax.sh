@@ -37,8 +37,8 @@ usage() {
   adsk-url-handler <url>           浏览器回调转发
   --help                           显示本帮助
 
-  MAXSRC 默认 ~/3dsmax-setup，WINEPREFIX 默认 ~/.wine-3dsmax；装的是别的版本时，
-  run 会自动把 "3ds Max 2027" 软链到实际装的那个目录（如 2026）。
+  MAXSRC 默认 ~/3dsmax-setup，WINEPREFIX 默认 ~/.wine-3dsmax；
+  安装目录按 "3ds Max 2026" 取，换版本要改 default.nix 里那几处替换。
 EOF
 }
 
@@ -96,15 +96,7 @@ esac
 prefix="${WINEPREFIX:-$HOME/.wine-3dsmax}"
 export WINEPREFIX="$prefix"
 
-# 上游脚本与桌面项都按 …/Autodesk/3ds Max 2027 找程序，而 2026 的介质装出来是
-# …/3ds Max 2026。启动前桥一次：只有 2026 在、2027 连链接都没有时才建（相对软链，prefix
-# 可以整体搬走）；2027 已存在（真的装了 2027，或之前建过链接）就原样走。
-autodesk="$prefix/drive_c/Program Files/Autodesk"
-if [[ -d "$autodesk/3ds Max 2026" && ! -e "$autodesk/3ds Max 2027" && ! -L "$autodesk/3ds Max 2027" ]]; then
-  ln -s "3ds Max 2026" "$autodesk/3ds Max 2027"
-fi
-
-exe="$prefix/drive_c/Program Files/Autodesk/3ds Max 2027/3dsmax.exe"
+exe="$prefix/drive_c/Program Files/Autodesk/3ds Max 2026/3dsmax.exe"
 if [[ ! -f "$exe" ]]; then
   echo "未找到 $exe" >&2
   echo "请先按 wine-3dsmax --help 里的顺序完成安装" >&2
