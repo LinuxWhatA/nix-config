@@ -53,6 +53,14 @@ let
         # 因此永远收不到拖入文件；上游 11.9 修复（e0d2ddb4 / Wine-Bug #59425）。
         # 行号按 11.0 源码生成，patch 模糊匹配容差可掩盖上游补丁引起的漂移。
         patch -p1 --batch -i ${./wine-11.0-dropfiles-target.patch} || exit 1
+        # 从 dolphin/thunar 拖 .max 到主窗口，3ds Max 会在 IDropTarget::Drop 里同步弹
+        # "打开/合并"菜单；handle_xdnd_drop_event 是跑在 X 事件处理栈里的，current_event
+        # 非空时 X11DRV_ProcessEvents 把 mask 清成 0，菜单的嵌套消息循环因此读不到任何
+        # 鼠标/键盘事件——菜单画出来点不动、主线程空转，看起来就是"置顶死菜单"。
+        # Windows 上 drop 由目标自己的消息循环送达，嵌套模态循环正常，故进应用前摘掉
+        # 事件上下文、回来再恢复。上游至今未修（wine master 仍是 mask = 0），本地携带；
+        # 上游若给了等价修法（见 wine-devel 2020-12 的 winex11 补丁），这条要删。
+        patch -p1 --batch -i ${./wine-11.0-xdnd-drop-modal.patch} || exit 1
       '';
     });
 

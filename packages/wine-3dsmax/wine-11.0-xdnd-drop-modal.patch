@@ -1,0 +1,20 @@
+--- a/dlls/winex11.drv/event.c
++++ b/dlls/winex11.drv/event.c
+@@ -1672,10 +1672,17 @@
+ 
+ static void handle_xdnd_drop_event( HWND hwnd, XClientMessageEvent *event )
+ {
++    struct x11drv_thread_data *thread_data = x11drv_thread_data();
++    XEvent *prev_event = thread_data->current_event;
+     XClientMessageEvent e;
+     UINT effect;
+ 
++    /* IDropTarget::Drop may run a modal loop (3ds Max shows its open/merge menu there). While
++     * current_event is set, X11DRV_ProcessEvents processes no X events at all, so such a loop
++     * never gets any input; on Windows the drop arrives through the target's own message loop. */
++    thread_data->current_event = NULL;
+     effect = drag_drop_drop( hwnd );
++    thread_data->current_event = prev_event;
+ 
+     /* Tell the target we are finished. */
+     memset( &e, 0, sizeof(e) );
