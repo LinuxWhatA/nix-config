@@ -32,7 +32,7 @@ usage() {
 设置与调试
   set-dpi [96..480]                Windows DPI（默认 168，对齐桌面 1.75 缩放）
   set-ui-language [chs|enu]        UI 语言（默认 chs）
-  set-privacy-consent [0|1] [0|1]  记录隐私选项，避开首次启动对话框
+  set-privacy-consent [0|1] [0|1]  记录隐私选项并关闭欢迎页/启动扩展屏（ShowAtStartupExt=0）
   install-url-handler              单独注册 URL 回调
   adsk-url-handler <url>           浏览器回调转发
   --help                           显示本帮助

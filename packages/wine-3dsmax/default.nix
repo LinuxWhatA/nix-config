@@ -169,9 +169,13 @@ stdenvNoCC.mkDerivation {
     install -m755 ${./set-ui-language.sh} $out/share/wine-3dsmax/scripts/set-ui-language.sh
     # 同上：DPI 也是逐 prefix 的注册表状态（LogPixels），默认 168 对齐桌面 1.75 缩放。
     install -m755 ${./set-dpi.sh} $out/share/wine-3dsmax/scripts/set-dpi.sh
+    # 上游 scripts/set-privacy-consent.sh 已随 cp -a 拷贝进来，这里用本地加料版覆盖：在记录隐私
+    # 选项之外多关一道欢迎页开关——AppData 下每语言子目录的 3dsMax.ini（UTF-16 LE），设
+    # [WelcomeScreen] ShowAtStartupExt=0，避开首次启动扩展屏。编码/换行必须原样回写。
+    install -m755 ${./set-privacy-consent.sh} $out/share/wine-3dsmax/scripts/set-privacy-consent.sh
     # 被 source 的库（不执行）：按名字找 3dsmax.exe，cleanup/running 与 set-ui-language 共用。
     install -m644 ${./procscan.sh} $out/share/wine-3dsmax/scripts/procscan.sh
-    patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language,set-dpi,setup-webview2}.sh
+    patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language,set-dpi,set-privacy-consent,setup-webview2}.sh
 
     install -m755 ${./wine-3dsmax.sh} $out/bin/wine-3dsmax
     patchShebangs $out/bin/wine-3dsmax
