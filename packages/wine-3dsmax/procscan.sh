@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # 被 source：按 exe 名字找本机跑着的 3dsmax.exe（wine-3dsmax.sh 的 cleanup/running、
-# set-ui-language.sh、setup-webview2.sh 的收干守卫共用这一份实现）。
+# set-ui-language.sh 等需要判断"Max 是否在跑"的脚本共用这一份实现）。
 #
 # 为什么只按名字、不判 WINEPREFIX 归属：归属要看 /proc/<pid>/environ，而 yama ptrace_scope=1
 # 下非子孙进程的 environ 一律 EACCES（实测），从终端或桌面项起的实例根本读不到，按归属判只会把

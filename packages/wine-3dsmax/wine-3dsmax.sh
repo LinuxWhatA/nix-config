@@ -25,7 +25,8 @@ usage() {
   install-max-msi                  装 3dsMax.msi
   install-identity-manager         装 ODIS + Identity Manager 与 adskidmgr:// 回调
   set-named-user                   设为 Autodesk 账号授权
-  setup-webview2                   装 WebView2 Runtime（缺时按 介质 → cache → 联网 取）并写参数与 DLL 覆盖
+  setup-webview2                   写 WebView2 的参数与 DLL 覆盖（运行时由 setup-prefix 从介质装）；
+                                   脚本末尾 wineserver -w 会等所有 wine 进程退出，先关掉 3ds Max
   install-launcher                 生成桌面图标与 .max 文件关联
 
 设置与调试

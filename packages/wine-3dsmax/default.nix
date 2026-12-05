@@ -13,7 +13,6 @@
   shared-mime-info,
   desktop-file-utils,
   coreutils,
-  gawk,
   gnused,
   gnugrep,
   gnumake,
@@ -57,7 +56,8 @@ let
       '';
     });
 
-  # FIXME: 上游 Wine 11 无法合成跨进程子窗口（WebView2 面板空白/黑），dcomp 每帧刷屏；
+  # FIXME: 上游 Wine 11 下 QtWebEngine 面板空白/黑（根因见 docs/wine-3dsmax-qtwebengine.md），
+  # dcomp 每帧刷屏；
   # 上游修好后删掉 err-dcomp 恢复完整错误输出；其余错误仍保留以便响亮失败。
   defaultWineDebug = "-all,err+all,err-dcomp";
 
@@ -72,7 +72,6 @@ let
     shared-mime-info
     desktop-file-utils
     coreutils
-    gawk # setup-webview2 用 awk 解析 reg query；缺它时读不到版本，会静默判"未装"并反复重装
     gnused
     gnugrep
   ];
@@ -152,12 +151,6 @@ stdenvNoCC.mkDerivation {
     cp -L ${dxvk.bin}/x32/*.dll $out/share/wine-3dsmax/dxvk/x86/
     install -m644 ${monoMsi} $out/share/wine-3dsmax/wine-mono-11.3.0-x86.msi
     install -m755 ${./setup-runtimes.sh} $out/share/wine-3dsmax/scripts/setup-runtimes.sh
-    # 覆盖上游同名脚本：上游只写注册表，假定 Runtime 已由 setup-prefix 从介质装好；
-    # 这里补"缺则按 介质 → cache → 联网 取安装包"（理由见脚本头注释）。
-    # 上游正文改名保留，由我们的脚本末尾转交，避免把写覆盖的兼容知识复制成第二份。
-    mv $out/share/wine-3dsmax/scripts/setup-webview2.sh \
-       $out/share/wine-3dsmax/scripts/setup-webview2-upstream.sh
-    install -m755 ${./setup-webview2.sh} $out/share/wine-3dsmax/scripts/setup-webview2.sh
     # 语言是逐 prefix 的注册表状态，重装 3ds Max 会丢；固化成子命令，新 prefix 跑一次即可，不必抄 reg add。
     install -m755 ${./set-ui-language.sh} $out/share/wine-3dsmax/scripts/set-ui-language.sh
     # 同上：DPI 也是逐 prefix 的注册表状态（LogPixels），默认 168 对齐桌面 1.75 缩放。
