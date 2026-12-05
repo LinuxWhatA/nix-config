@@ -134,9 +134,6 @@ stdenvNoCC.mkDerivation {
     runHook preBuild
     make -C tools all \
       CC="x86_64-w64-mingw32-gcc -L${mingwLib}"
-    # 关窗看门狗：跑在 prefix 里的 Windows 侧小工具，判据与理由见源文件注释。
-    x86_64-w64-mingw32-gcc -O2 -municode -Wall -Wextra \
-      -o maxwatch.exe ${./maxwatch.c} -L${mingwLib}
     runHook postBuild
   '';
 
@@ -168,8 +165,6 @@ stdenvNoCC.mkDerivation {
     # 被 source 的库（不执行）：按名字找 3dsmax.exe，cleanup/running 与 set-ui-language 共用。
     install -m644 ${./procscan.sh} $out/share/wine-3dsmax/scripts/procscan.sh
     patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language,set-dpi,setup-webview2}.sh
-    # 关窗后进程不退的兜底看门狗：由 wine-3dsmax run 在 prefix 里拉起。
-    install -m755 maxwatch.exe $out/share/wine-3dsmax/tools/maxwatch.exe
 
     install -m755 ${./wine-3dsmax.sh} $out/bin/wine-3dsmax
     patchShebangs $out/bin/wine-3dsmax

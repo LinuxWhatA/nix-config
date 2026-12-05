@@ -4,8 +4,8 @@ set -euo pipefail
 : "${MAX_REPO:?请通过 wine-3dsmax 包装入口运行}"
 
 source "$MAX_REPO/scripts/procscan.sh"
-# env.sh 给出 WINEPREFIX/LOGS/WINEARCH/WINEDLLOVERRIDES/WINEDEBUG——看门狗也在 prefix 里跑，
-# 少了这些它会吃默认的调试输出、也挡不住 winemenubuilder。prefix 用 ${WINEPREFIX:-默认} 取值，
+# env.sh 给出 WINEPREFIX/LOGS/WINEARCH/WINEDLLOVERRIDES/WINEDEBUG——子脚本都靠它取这些值，
+# 少了自己再拼一遍容易和它漂开。prefix 用 ${WINEPREFIX:-默认} 取值，
 # 先 source 不会盖掉外部传入的 WINEPREFIX。
 source "$MAX_REPO/scripts/env.sh"
 
@@ -14,12 +14,9 @@ usage() {
 用法: wine-3dsmax [子命令] [参数…]
 
 运行
-  run [file.max…]                  启动 3ds Max；顺带在 prefix 里起窗口看门狗：本 prefix 连续 10s
-                                   没有可见窗口就结束所有 3dsmax.exe，退出时收干本 prefix。
-                                   MAXWATCH=0 关看门狗，MAXWATCH_TIMEOUT=3..3600 改收尾秒数
+  run [file.max…]                  启动 3ds Max；退出时收干本 prefix（应用还活着就只提示）
   kill                             收干本 prefix 的 wine 会话（会一并结束同 prefix 的所有实例）
   running                          列出在跑的 3dsmax.exe（没在跑时退出码 1）
-  maxwatch [参数…]                 直接跑看门狗（--dump 看它眼里的窗口，用来标定"什么算可见"）
 
 安装（按此顺序；setup-runtimes 先跑，prefix 由它建）
   setup-runtimes                   离线装随包的 DXVK 与 wine-mono
@@ -82,10 +79,6 @@ case "${1:-}" in
     esac
     exit 0
     ;;
-  maxwatch)
-    shift
-    exec wine "$MAX_REPO/tools/maxwatch.exe" "$@"
-    ;;
   *)
     for stage in "${stages[@]}"; do
       if [[ "$1" == "$stage" ]]; then
@@ -102,7 +95,7 @@ esac
 prefix="${WINEPREFIX:-$HOME/.wine-3dsmax}"
 export WINEPREFIX="$prefix"
 
-# 上游脚本、桌面项、看门狗都按 …/Autodesk/3ds Max 2027 找程序，而 2026 的介质装出来是
+# 上游脚本与桌面项都按 …/Autodesk/3ds Max 2027 找程序，而 2026 的介质装出来是
 # …/3ds Max 2026。启动前桥一次：只有 2026 在、2027 连链接都没有时才建（相对软链，prefix
 # 可以整体搬走）；2027 已存在（真的装了 2027，或之前建过链接）就原样走。
 autodesk="$prefix/drive_c/Program Files/Autodesk"
@@ -120,7 +113,7 @@ fi
 # 退出时收干这个单用途 prefix。判据是"机器上还有没有 3dsmax.exe"（procscan_pids 按名字扫全机，
 # 归属判不了，理由见 procscan.sh）：应用还活着就只提示、不动手，这样关掉终端不会误杀另一份
 # 未保存的实例。代价是另一个 prefix 里开着 3ds Max 时本 prefix 也会跳过收干（wineserver 会多留
-# 一会儿，直到对方退出）——"关掉窗口但进程没退"那半段交给 prefix 内的看门狗。
+# 一会儿，直到对方退出）。
 cleanup() {
   local others
   others=$(procscan_pids 3dsmax.exe)
@@ -134,40 +127,5 @@ cleanup() {
   ((status == 0 || status == 1)) || echo "wineserver -k 返回 $status：本 prefix 可能没收干" >&2
 }
 trap 'cleanup >/dev/null || true' EXIT
-
-# 窗口看门狗跑在 prefix 里（Windows 进程），与 Linux 侧这套进程管理无关：它只看本 prefix 的
-# 窗口与进程表。MAXWATCH=0 可关掉（判据是启发式，误判代价是硬杀，得留个后门）。
-case ${MAXWATCH:-1} in
-  0 | false | no | off)
-    echo "MAXWATCH=$MAXWATCH：不启动窗口看门狗" >&2
-    ;;
-  *)
-    # 原样透传会被 maxwatch 的 _wtoi 静默吞掉（abc→0→夹到 1s，写成毫秒→上万秒），两个方向都是
-    # "误判即硬杀"，所以在 shell 侧先校验。
-    timeout_s=${MAXWATCH_TIMEOUT:-30}
-    if [[ ! $timeout_s =~ ^[0-9]+$ ]] || ((10#$timeout_s < 3 || 10#$timeout_s > 3600)); then
-      echo "MAXWATCH_TIMEOUT 需要 3..3600 的整数秒（收到 '$timeout_s'），按 30 秒处理" >&2
-      timeout_s=30
-    fi
-    mkdir -p "$LOGS"
-    wine "$MAX_REPO/tools/maxwatch.exe" --timeout "$timeout_s" --interval 1000 \
-      >>"$LOGS/maxwatch.log" 2>&1 &
-    watchdog=$!
-    # 启动探针：只在"应用已经起来、看门狗却没了"时才吭声。不能用一个固定 sleep——3ds Max 冷启动
-    # 要 35~40s（文档 §5 的 READY 时间），固定 15s 时应用往往还没出现，告警永远打不出来。
-    # 所以等应用出现（最多 120s），再判看门狗；启动器先退出则整条告警失去意义，直接收摊。
-    (
-      for ((i = 0; i < 60; i++)); do
-        sleep 2
-        kill -0 "$$" 2>/dev/null || exit 0
-        [[ -n $(procscan_pids 3dsmax.exe) ]] && break
-      done
-      kill -0 "$$" 2>/dev/null || exit 0                                  # 启动器已退出
-      [[ -n $(procscan_pids 3dsmax.exe) ]] || exit 0                      # 应用始终没出现
-      kill -0 "$watchdog" 2>/dev/null && exit 0                           # 看门狗还活着
-      echo "看门狗没能起来（细节见 $LOGS/maxwatch.log）：关窗不退将不会被自动收尾" >&2
-    ) &
-    ;;
-esac
 
 "$MAX_REPO/scripts/run-3dsmax.sh" "$@"
