@@ -19,9 +19,9 @@ NixOS 配置仓库（flake-parts + 自定义目录自动接线）。
 方向性地图（文件级职责见各文件注释与「接线机制」）：
 
 - `hosts/` — 各主机配置（naix、redmi、wsl；test 是模块测试箱）
-- `modules/flake/` — flake 接线与顶层组合（autowire、checks、config、desktop-host、packages、per-system、treefmt、wshell-shell）
+- `modules/flake/` — flake 接线与 checks（autowire、checks、config、packages、per-system、treefmt、wshell-shell）
 - `modules/home/` — Home-manager 用户模块（`cli/`、`gui/`）
-- `modules/nixos/` — NixOS 系统模块（`base/`、`desktop/`、`gui/`、`hardware/`、`services/`、`virtualization/`）
+- `modules/nixos/` — NixOS 系统模块（`base/`、`desktop/`、`gui/`、`hardware/`、`profiles/`、`services/`、`virtualization/`）
 - `overlays/` + `packages/` — 自定义包（overlay 是唯一入口）
 - `docs/` — 专题笔记；`config.nix` — 用户身份数据；`flake.nix` — flake 入口
 
@@ -35,7 +35,10 @@ NixOS 配置仓库（flake-parts + 自定义目录自动接线）。
 
 - `hosts/<host>/default.nix` 映射为 `nixosConfigurations.<host>`（主机：`naix`、`redmi`、`wsl`、`test`，其中 `test` 是模块测试箱）。每台主机都注入 Home-manager，但其用户模块必须逐主机经 `home-manager.users.<me>.imports` 接线——此选项无法给默认值（见 `modules/nixos/base/users.nix`）。
 - `modules/nixos/<dir>/<file>.nix` 映射为 `nixosModules.<dir>.<file>`（如 `nixosModules.desktop.plasma6`）；`<dir>/default.nix` 映射为 `nixosModules.<dir>.default`（bundle，如 `base`）。`modules/home/<dir>/...` 同理（`homeModules.cli.default`、`homeModules.gui.noctalia`）。主机经 `flake.config.nixosModules.*` / `flake.config.homeModules.*` 引用（`flake` 是 specialArgs，`config` 是顶层 flake-parts config）。
-- `modules/flake/desktop-host.nix` 是顶层组合模块：把桌面共享特性合并为 `nixosModules.desktop-host`，桌面主机只需一行 `flake.config.nixosModules.desktop-host`。
+- `modules/nixos/profiles/<name>.nix` 是主机组合层（profile）：把多类特性装成一个模块，
+  桌面主机只需一行 `flake.config.nixosModules.profiles.desktop-host`。profile 内部用相对路径
+  引用兄弟模块（`../desktop/plasma6.nix`），不经 `config.nixosModules` 的字符串键——
+  同处一棵树时相对路径能被 nixd/statix 直接解析，也不必维护第二套字符串键。
 - `overlays/<name>.nix` 映射为 `overlays.<name>`（本仓仅 `overlays/default.nix` 映射为 `overlays.default`，overlay 是唯一入口）。
 - `packages/<name>/default.nix` 由 `overlays/default.nix` callPackage，并经 `modules/flake/packages.nix` 暴露为 `.#<name>`——这是 flake `packages` 输出的唯一来源（autowire 不再生成 packages）。overlay 是唯一真相，修补/包装的包一律放这里。
 

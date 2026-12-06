@@ -9,9 +9,14 @@
 # 收录标准（奥卡姆剃刀）：只留"静默或延迟发生"的缺口。模块系统求值自会红的事（如 sudo 与
 # sudo-rs 同开必撞 security.wrappers.sudo）、默认值本就如此的事（nix.channel.enable 默认
 # 关）、命名卫生（主机名与配置名一致）都不占位——它们要么到不了红，要么红了也不是交付缺口。
+#
+# 结构约定：一条 check = 一个名字 + 一串缺口，统一走 mkCheck。缺口一次列全、drv 名固定，
+# 故 `nix build .#checks.<system>.<名字>` 任何时候都能解析，失败细节看构建日志。写错会由
+# Nix 自己报的事不占位（如解析器失准必然让对应断言变红），只留静默与延迟发生的缺口。
 {
   config,
   lib,
+  self,
   withSystem,
   ...
 }:
@@ -20,6 +25,21 @@ let
   me = config.me.username;
   # 只借 pkgs 造 check 产物，与某一台具体主机无关：naix 改名或删除不该让门禁先炸。
   pkgs = withSystem "x86_64-linux" ({ pkgs, ... }: pkgs);
+
+  # 一条 check = 名字 + 缺口表：全绿产出一个 ok 文件，否则把全部缺口写进日志并 exit 1。
+  # 失败仍是"红了的 check"（有名字、有日志），而不是把整棵 flake 求值打挂。
+  mkCheck =
+    name: gaps:
+    pkgs.runCommand "${name}.check" { } (
+      if gaps == [ ] then
+        "echo '${name}: 全部通过' > $out"
+      else
+        ''
+          printf '%s 缺口 %s 项：\n' '${name}' ${toString (builtins.length gaps)} >&2
+          printf '  - %s\n' ${lib.escapeShellArgs gaps} >&2
+          exit 1
+        ''
+    );
 
   invariants =
     name: cfg:
@@ -127,15 +147,97 @@ let
     };
 
   fails = lib.filter (c: !c.ok) (map safe claims);
+
+  # flake.nix 的 nixConfig.substituters 只能是字面量（Nix 不接受 import 出来的值），
+  # 无法与 config.nixSubstituters 共用一份数据，故只能回头校验文本：把 flake.nix 里
+  # 该块逐行抠出来比对。
+  #
+  # 两种形态都要认：nixfmt 对 ≥2 项必展开成一行一项；单项保留原形态（内联仍内联、
+  # 展开仍展开），故块首行可能自带 "]"——镜像链缩到只剩一条且原本就写成内联时即如此。
+  #
+  # URL 按引号切段取奇数位，不依赖量词贪婪性（一行里多个 URL 才不会只取最后一个）。
+  # 每行先按 # 截断：行尾与整行注释里的字面量不参与比较，否则注释里写的
+  # 「旧地址 "https://…"」会被算成一项，凭空多出一个缺口。块定位同样在截断后的行上做，
+  # 于是 inline/stop 的判定不受注释影响，门禁不会随注释措辞漂移。
+  parseSubstituters =
+    text:
+    let
+      # 缓存 URL 不带片段，按 # 截断即可；splitString 恒返回非空列表，head 安全
+      code = l: lib.head (lib.splitString "#" l);
+      lines = map code (lib.splitString "\n" text);
+      idx = lib.range 0 (builtins.length lines - 1);
+      at = i: builtins.elemAt lines i;
+      # 块首须"顶格"以 substituters = [ 开头：extra-substituters 与注释行都不会命中
+      canonical = i: lib.hasPrefix "substituters = [" (lib.trim (at i));
+      head = i: canonical i && !lib.hasInfix "]" (at i);
+      start = lib.findFirst head null idx;
+      inline = start != null && lib.hasInfix "]" (at start);
+      # 块尾是 "      ];"：块内"trim 后以 ] 开头"的行只可能是块尾——URL 行以引号
+      # 开头，即便带 IPv6 字面量（https://[fd00::1]/）其 ] 也在行中不在行首
+      stop = lib.findFirst (i: i > start && lib.hasPrefix "]" (lib.trim (at i))) null idx;
+      rows =
+        if start == null then
+          [ ]
+        else if inline then
+          [ (at start) ]
+        else if stop == null then
+          [ ]
+        else
+          lib.take (stop - start - 1) (lib.drop (start + 1) lines);
+      urlsOfLine =
+        l:
+        let
+          parts = lib.splitString "\"" l;
+        in
+        map (i: builtins.elemAt parts i) (
+          lib.filter (i: builtins.bitAnd i 1 == 1) (lib.range 0 (builtins.length parts - 1))
+        );
+    in
+    {
+      # 块是否定位到：与"定位到但为空"分开，否则空列表会被误诊成"没定位到"
+      found = start != null;
+      # 有"像 substituters 块但不是 nixfmt 规范形态"的行（] 换行、substituters =[
+      # 之类）：与"根本没有块"分开诊断——否则只会被告知"没定位到"而不知道该 nix fmt。
+      # 解析器只承诺认 nixfmt 规范输出，不猜任意手写形态。
+      malformed = lib.any (
+        i: !canonical i && builtins.match "substituters[[:space:]]*=.*" (lib.trim (at i)) != null
+      ) idx;
+      urls = lib.filter (p: lib.hasPrefix "http" p) (lib.concatMap urlsOfLine rows);
+    };
+
+  substituters = parseSubstituters (builtins.readFile "${self}/flake.nix");
+
+  substituterGaps =
+    let
+      fmt = xs: "[ ${lib.concatStringsSep " " xs} ]";
+      # 本仓 nix（2.35）无 builtins.compareValues；字符串全序下 lessThan 即正确比较器
+      sortAsc = builtins.sort builtins.lessThan;
+      sameSet = sortAsc substituters.urls == sortAsc config.nixSubstituters;
+    in
+    if substituters.urls == config.nixSubstituters then
+      [ ]
+    else if substituters.found then
+      # 定位到块就先报漂移：一个 attrset 里不可能同时有规范块与近邻行（重复键会被
+      # Nix 判成语法错误），所以这里不会把 malformed 的情况吞掉
+      if sameSet then
+        [
+          "两边同项不同序：flake.nix = ${fmt substituters.urls}，config.nix = ${fmt config.nixSubstituters}（比对顺序敏感，按 config.nix 调序对齐）"
+        ]
+      else
+        [
+          "两处不一致：flake.nix = ${fmt substituters.urls}，config.nix = ${fmt config.nixSubstituters}（块存在但一项 http 都没解析到时也落到这里）"
+        ]
+    else if substituters.malformed then
+      [
+        "substituters 块的形态认不出来（解析器只承诺认 nixfmt 规范输出：\"substituters = [\" 独占行首，或整行内联）；先跑 nix fmt；config.nix 现为 ${fmt config.nixSubstituters}"
+      ]
+    else
+      [
+        "flake.nix 里没定位到 substituters 块（该块须顶格以 \"substituters = [\" 开头，整行与多行两种形态都认）；config.nix 现为 ${fmt config.nixSubstituters}"
+      ];
+
 in
 {
-  flake.checks.x86_64-linux.host-baseline =
-    if fails == [ ] then
-      pkgs.runCommand "host-baseline-ok" { } "echo '各主机既定承诺都在' > $out"
-    else
-      # 失败留成一个"红了的 check"（有名字、有构建日志），而不是把整棵 flake 求值打挂
-      pkgs.runCommand "host-baseline-gaps" { } ''
-        printf 'host-baseline 缺口：%s\n' "${lib.concatMapStringsSep "；" (c: c.n) fails}" >&2
-        exit 1
-      '';
+  flake.checks.x86_64-linux.host-baseline = mkCheck "host-baseline" (map (c: c.n) fails);
+  flake.checks.x86_64-linux.substituters-in-sync = mkCheck "substituters-in-sync" substituterGaps;
 }

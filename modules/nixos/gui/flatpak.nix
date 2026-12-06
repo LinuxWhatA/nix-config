@@ -7,17 +7,18 @@
 # packages/remotes），故 remote 与应用改用开机 oneshot 服务幂等落地。
 # 注意：该 unit 由 multi-user.target 拉起，仅在开机运行，nixos-rebuild switch
 # 不会触发它——改了安装逻辑需重启或手动 systemctl restart 才生效。
-{ config, ... }:
+{ config, lib, ... }:
 
 let
   flatpakBin = "${config.services.flatpak.package}/bin/flatpak";
 in
 {
-  services.flatpak.enable = true;
+  # 默认开、主机一行可关：沿用上游开关，下面的落地服务随它一起失效
+  services.flatpak.enable = lib.mkDefault true;
 
   # 声明式落地 Cordial 官方 Flatpak 远端与应用；--if-not-exists / 非交互保证幂等。
   # 远端经 GitHub Pages 发布、已由上游签名（flatpakrepo 含 GPGKey），故开启校验。
-  systemd.services.flatpak-cordial-setup = {
+  systemd.services.flatpak-cordial-setup = lib.mkIf config.services.flatpak.enable {
     description = "Add Cordial Flatpak remote and install io.github.luohoa97.Cordial";
     wantedBy = [ "multi-user.target" ];
     after = [

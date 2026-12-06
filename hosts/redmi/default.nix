@@ -11,7 +11,7 @@ in
     inputs.hardware.nixosModules.common-cpu-amd
     inputs.hardware.nixosModules.common-cpu-amd-pstate
 
-    flake.config.nixosModules.desktop-host
+    flake.config.nixosModules.profiles.desktop-host
     flake.config.nixosModules.virtualization.rdp-windows
 
     ./configuration.nix

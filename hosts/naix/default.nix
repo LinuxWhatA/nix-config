@@ -12,7 +12,7 @@ in
     inputs.hardware.nixosModules.common-cpu-amd-pstate
     inputs.hardware.nixosModules.common-cpu-amd-zenpower
 
-    flake.config.nixosModules.desktop-host
+    flake.config.nixosModules.profiles.desktop-host
     flake.config.nixosModules.virtualization.waydroid
 
     ./configuration.nix

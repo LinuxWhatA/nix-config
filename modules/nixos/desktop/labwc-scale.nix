@@ -47,7 +47,7 @@
         "XCURSOR_THEME=Adwaita"
       ];
       # autostart 只放一次性命令；常驻进程会阻塞顺序执行的脚本（契约与
-      # desktop-host 的 fcitx5 一致）。XWayland root 光标不经整数 buffer_scale 折算，
+      # labwc.nix 的 fcitx5 一致）。XWayland root 光标不经整数 buffer_scale 折算，
       # 须用逻辑基准 24px 才与原生一致；XWayland 就绪前设置必失败，故延时。
       autostart = [
         "sh -c 'sleep 1; xsetroot -xcf ${pkgs.adwaita-icon-theme}/share/icons/Adwaita/cursors/left_ptr 24 2>/dev/null || true' &"

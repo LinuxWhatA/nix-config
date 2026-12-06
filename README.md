@@ -30,7 +30,8 @@
 ### 模块
 - `modules/nixos/`：NixOS 系统模块，包括：
   - `base/`：基础模块（字体、Locale、Nix、OpenSSH、用户等，所有主机共享）
-  - `desktop/`：桌面环境（Console、COSMIC、Denial、GNOME、labwc、niri、Plasma6、XFCE）
+  - `desktop/`：桌面环境（Console、COSMIC、Denial、GNOME、labwc、niri、Plasma6、WSLg 适配、XFCE）
+  - `profiles/`：主机组合层（`desktop-host` 把桌面共享特性装成一个模块，主机一行引用）
   - `gui/`：桌面应用（Clash、Steam、Thunar、UU 远程）
   - `hardware/`：硬件（蓝牙、图形驱动、persist、boot〔含 plymouth〕等）
   - `services/`：服务（网络、NFS、Nix-Server、Pipewire、RustDesk、SunloginClient、Sunshine、ToDesk、Xrdp、fwupd、linyaps 等）
@@ -38,7 +39,7 @@
 - `modules/home/`：Home Manager 用户模块，由系统托管注入：
   - `cli/`：命令行工具（direnv、fd、git、nh、packages、xdg、zsh）
   - `gui/`：图形应用（Firefox、Heroic、Kitty、MangoHud、max-thumbnailer、Noctalia、nomacs、tracedraw、VSCode、winapps、wine-3dsmax、通用 GUI 包）
-- `modules/flake/`：flake-parts 模块（`autowire.nix` 扫描装配并声明模块树选项，`desktop-host.nix` 顶层组合桌面特性，`packages.nix` 暴露 overlay 包）。
+- `modules/flake/`：flake-parts 模块（`autowire.nix` 扫描装配并声明模块树选项，`checks.nix` 交付断言，`packages.nix` 暴露 overlay 包）。
 
 ### 自定义包
 - `packages/`：自定义 Nix 包。
