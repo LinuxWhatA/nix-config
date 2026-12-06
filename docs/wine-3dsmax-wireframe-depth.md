@@ -47,6 +47,29 @@ spirv-tools 一整套依赖得现编（`nix build --dry-run` 会拉出一长串�
 
 ---
 
+## 2.1 已经排除过的方向（别重复走）
+
+早前会话里逐项试过、都不能解释问题，记下来免得重走：
+
+| 假设 | 做法 | 结果 |
+| --- | --- | --- |
+| 背面剔除绕序 | 源码级给 LINE 模式强制 `cullMode=NONE` | 无效 |
+| `polygonMode=LINE` 用在 line 拓扑上（违反 VUID-…-01507） | 按拓扑钳回 `FILL` | 无效 |
+| 线光栅化模式 | 强制 `VK_LINE_RASTERIZATION_MODE_DEFAULT` | 无效 |
+| MSAA / 居中采样点 | `dxvk.conf` 里 `d3d11.disableMsaa = True` | 无效 |
+| 遮挡查询误报 | 把查询结果一律改成"完全可见" | 无效 |
+| 自适应降级 | 视口配置里关降级 / "永不降级选定对象" | 无效（且降级默认是关的） |
+| `GetFrameStatistics` 算出的 FPS=0 | 追这段代码 | 未成立 |
+| tearFree / 脏区重绘 | 开关 A/B | 无效 |
+| 驱动（Mesa） | 升到 git master 自建 RADV | 无效 |
+
+还有一条**测量方法上的坑**：`viewport.getViewportDib()` / `forceCompleteRedraw()` 会自己触发一次重渲染，
+拿它们判定 PASS/FAIL 永远"正常"，真正的失败只出现在**真实鼠标交互**路径上。
+
+关键线索（未继续追）：3ds Max 在交互导航时会切到 **1102×611 的半分辨率"快速面"**，而脚本重绘走的是全分辨率
+路径——两者在 DXVK 3.x 下的差别就是后续要查的地方（3.x 重写了渲染通道与交换链呈现，`dxvk_context.cpp`
+两个版本间有 6000+ 行差异）。
+
 ## 3. 升级 DXVK 时的回归验证（必做）
 
 1. 把 `overlays/default.nix` 里 `packageArgs.wine-3dsmax.dxvk` 换回 `prev.dxvk`，或改
