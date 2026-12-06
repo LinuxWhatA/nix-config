@@ -12,10 +12,9 @@ let
   # dsh-desktop-next 是 appimageTools.wrapType2 产物：宿主封在 resources/app.asar，
   # 且落点是只读 /nix/store。dsh-purge 的注入流程要「搬走 app.asar → 解包成
   # resources/app/ → 建 app.dshpurge-next 打补丁」，全发生在 <installDir>/resources/ 内，
-  # 在只读 store 里必然 EROFS。所以从同一 src 规范提取一份解包树作为镜像源（与运行版同源）。
-  extracted = pkgs.appimageTools.extract {
-    inherit (dsh-desktop-next) pname version src;
-  };
+  # 在只读 store 里必然 EROFS。解包树已由包经 passthru.appimageContents 暴露，直接取回，
+  # 不再本地 re-extract，杜绝两处 extract 参数漂移。
+  extracted = dsh-desktop-next.appimageContents;
 
   # 镜像放 state（不污染 ~/.dsh，避免和 dsh-purge 插件自身数据混在一起）。
   # 镜像必须运行时可写，故不能做成只读 store derivation。
@@ -41,7 +40,7 @@ let
     if [ "$CUR" != "$SRC" ] || [ ! -x "${mirrorExe}" ]; then
       ${pkgs.coreutils}/bin/rm -rf "${mirrorRoot}"
       ${pkgs.coreutils}/bin/mkdir -p "${mirrorRoot}"
-      ${pkgs.coreutils}/bin/cp -a "$SRC"/. "${mirrorRoot}/"
+      ${pkgs.coreutils}/bin/cp -a --reflink=auto "$SRC"/. "${mirrorRoot}/"
       ${pkgs.coreutils}/bin/chmod -R u+w "${mirrorRoot}"
       # 解包 asar 成 resources/app：purge 的 isAiBase/trustedInstallDir 认解包目录，
       # 且只有解包后宿主文件才是可打补丁的散文件。
@@ -49,6 +48,15 @@ let
       ${pkgs.coreutils}/bin/chmod -R u+w "${mirrorRoot}"
       printf '%s' "$SRC" > "$MARK"
     fi
+  '';
+
+  # FHS 入口脚本：复刻 wrapType2 走 appimage-exec.sh wrap() 的语义——先 export
+  # APPIMAGE_SILENT_INSTALL 再 exec 镜像 AppRun。直接让 runScript 指 AppRun 会漏掉该变量
+  # （wrap() 里有、AppRun 自身没有），将来上游 AppRun 若加安装分支会静默重装。独立脚本
+  # 而非内联字符串，也让 exec 目标是带引号的 store 路径，顺带消除裸 $HOME 分词隐患。
+  dshAppRun = pkgs.writeShellScriptBin "dsh-desktop-next-apprun" ''
+    export APPIMAGE_SILENT_INSTALL=1
+    exec "${mirrorRoot}/AppRun" "$@"
   '';
 
   # FHS 环境：AppImage 没自带 libglib 等系统库，原包靠 wrapType2 内部的 buildFHSEnv 提供。
@@ -60,7 +68,7 @@ let
     name = "${exeName}-mirror-fhs";
     targetPkgs = pkgs: pkgs.appimageTools.defaultFhsEnvArgs.targetPkgs pkgs;
     multiPkgs = pkgs: pkgs.appimageTools.defaultFhsEnvArgs.multiPkgs pkgs;
-    runScript = "${mirrorRoot}/AppRun";
+    runScript = "${dshAppRun}/bin/dsh-desktop-next-apprun";
   };
 
   # 启动器：先确保镜像存在且可写（外层，可写 $HOME），再经 FHS 跑镜像，并把

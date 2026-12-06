@@ -18,6 +18,11 @@ let
 in
 appimageTools.wrapType2 {
   inherit pname version src;
+  # home/gui/dsh-desktop.nix 要拿同一棵解包树做可写镜像源，经 passthru 暴露，避免两处
+  # 各自 extract —— 内容寻址下不重复构建，但参数漂移会让镜像与包静默不同源。
+  passthru = {
+    inherit appimageContents;
+  };
   extraInstallCommands = ''
     install -Dm444 ${appimageContents}/dsh-desktop-next.desktop \
       $out/share/applications/dsh-desktop-next.desktop
