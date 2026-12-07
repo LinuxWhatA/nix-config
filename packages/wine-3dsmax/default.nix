@@ -61,6 +61,25 @@ let
         # 事件上下文、回来再恢复。上游至今未修（wine master 仍是 mask = 0），本地携带；
         # 上游若给了等价修法（见 wine-devel 2020-12 的 winex11 补丁），这条要删。
         patch -p1 --batch -i ${./wine-11.0-xdnd-drop-modal.patch} || exit 1
+        # wine 11.0 的 dlls/magnification 只有 21 个导出、全是空桩（spec 里 20 个 @stub，
+        # MagUninitialize 也只是 FIXME+TRUE），而 wine 的未实现桩一被调用就 abort 整个进程。
+        # 3ds Max 2026 点材质编辑器漫反射色块弹 Color Selector 就是这条路：core.dll 导入
+        # MAGNIFICATION.dll（反汇编里 MagGetFullscreenTransform/MagUninitialize 各一处 call，
+        # 配合 CreateDCW(L"DISPLAY") 按放大镜倍率修正取色坐标），实测首崩在 MagInitialize、
+        # core.dll 却无它的直接 call 站点，触发方疑似随包 Chromium 的 WebRTC 桌面捕获
+        # （webrtc::ScreenCapturerWinMagnifier / EyeDropper 控件）——无论谁调，未实现桩
+        # 都会让进程 exit 255 闪退。上游 11.6 才补 MagInitialize（MR10385），本机还额外需要
+        # MagGetFullscreenTransform，故一并补。返回 FALSE + ERROR_CALL_NOT_IMPLEMENTED
+        # 而非假装成功：调用方据此走"没有放大镜/捕获不可用"的分支，不谎报能力。
+        patch -p1 --batch -i ${./wine-11.0-magnification.patch} || exit 1
+        # 补完 magnification 之后，Color Selector 同一路径立刻撞上下一个空实现：user32 的
+        # CalculatePopupWindowPosition 在 11.0 里是注释掉的 " # @ stub "（连导出都没有），
+        # 应用一调就被 wine 绑到未实现桩、abort（实测日志：USER32.dll.CalculatePopupWindowPosition）。
+        # 这是 Qt/WPS 等大量用于下拉框、菜单弹出定位的公开 API，wine 至今未实现；补丁取自
+        # spark-wine 的 office365 系列（原作者 jiwangyihao，为 WPS 同款缺失所写），只保留
+        # menu.c/spec/头文件三处、去掉其 tests 段；另为本地加的 ?: 与 || 优先级加了一对括号
+        # （不改语义，纯消除歧义）。上游若自己实现，这条要删。
+        patch -p1 --batch -i ${./wine-11.0-calc-popup-position.patch} || exit 1
       '';
     });
 

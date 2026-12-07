@@ -1,0 +1,150 @@
+diff --git a/dlls/user32/menu.c b/dlls/user32/menu.c
+index 00031f4..48710df 100644
+--- a/dlls/user32/menu.c
++++ b/dlls/user32/menu.c
+@@ -183,6 +183,112 @@ BOOL WINAPI TrackPopupMenu( HMENU hMenu, UINT wFlags, INT x, INT y,
+     return NtUserTrackPopupMenuEx( hMenu, wFlags, x, y, hWnd, NULL );
+ }
+ 
++/* Popup coordinates use 32-bit wraparound arithmetic, like native. */
++static LONG popup_add( LONG a, LONG b )
++{
++    return (LONG)((ULONG)a + (ULONG)b);
++}
++
++static LONG popup_clamp( LONG pos, LONG extent, LONG start, LONG end )
++{
++    if (popup_add( pos, extent ) > end) pos = popup_add( end, -extent );
++    if (pos < start) pos = start;
++    return pos;
++}
++
++static BOOL popup_fits( LONG pos, LONG extent, LONG start, LONG end )
++{
++    return pos >= start && popup_add( pos, extent ) <= end;
++}
++
++/* Move the popup along one axis to either side of the excluded range. */
++static BOOL popup_place_beside( LONG *pos, LONG extent, LONG start, LONG end,
++                                LONG exclude_start, LONG exclude_end, BOOL prefer_before )
++{
++    LONG before = popup_add( exclude_start, -extent ), after = exclude_end;
++    LONG first = prefer_before ? before : after, second = prefer_before ? after : before;
++
++    if (popup_fits( first, extent, start, end )) *pos = first;
++    else if (popup_fits( second, extent, start, end )) *pos = second;
++    else return FALSE;
++    return TRUE;
++}
++
++/**********************************************************************
++ *           CalculatePopupWindowPosition   (USER32.@)
++ */
++BOOL WINAPI CalculatePopupWindowPosition( const POINT *anchor, const SIZE *size, UINT flags,
++                                          RECT *exclude, RECT *popup )
++{
++    static const UINT valid_flags = 0x1ffff & ~0x200;
++    MONITORINFO info = {.cbSize = sizeof(info)};
++    BOOL vertical = !!(flags & TPM_VERTICAL);
++    RECT rect, area, overlap;
++    LONG x, y, cx, cy;
++    unsigned int i;
++    POINT pt;
++
++    TRACE( "anchor %s, size %p, flags %#x, exclude %s, popup %p\n", wine_dbgstr_point( anchor ),
++           size, flags, wine_dbgstr_rect( exclude ), popup );
++
++    if (flags & ~valid_flags)
++    {
++        SetLastError( ERROR_INVALID_FLAGS );
++        return FALSE;
++    }
++    if (!popup)
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return FALSE;
++    }
++    /* Native fails without setting the last error for missing anchor or size. */
++    if (!size) return FALSE;
++    if (size->cx < 0 || size->cy < 0)
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return FALSE;
++    }
++    if (!anchor) return FALSE;
++
++    pt = *anchor;
++    cx = size->cx;
++    cy = size->cy;
++    GetMonitorInfoW( MonitorFromPoint( pt, MONITOR_DEFAULTTONEAREST ), &info );
++    area = ((flags & TPM_WORKAREA) || PtInRect( &info.rcWork, pt )) ? info.rcWork : info.rcMonitor;
++
++    /* TPM_LAYOUTRTL is accepted but does not mirror the alignment. */
++    x = pt.x;
++    if (flags & TPM_CENTERALIGN) x = popup_add( x, -(cx / 2) );
++    else if (flags & TPM_RIGHTALIGN) x = popup_add( x, -cx );
++    y = pt.y;
++    if (flags & TPM_VCENTERALIGN) y = popup_add( y, -(cy / 2) );
++    else if (flags & TPM_BOTTOMALIGN) y = popup_add( y, -cy );
++
++    x = popup_clamp( x, cx, area.left, area.right );
++    y = popup_clamp( y, cy, area.top, area.bottom );
++    SetRect( &rect, x, y, popup_add( x, cx ), popup_add( y, cy ) );
++
++    /* Try both sides along the preferred axis, then along the other one;
++     * keep the default position if neither fits within the area. */
++    if (exclude && IntersectRect( &overlap, &rect, exclude ))
++    {
++        for (i = 0; i < 2; i++, vertical = !vertical)
++        {
++            if (vertical ? popup_place_beside( &y, cy, area.top, area.bottom, exclude->top, exclude->bottom,
++                                               !!(flags & TPM_BOTTOMALIGN) )
++                         : popup_place_beside( &x, cx, area.left, area.right, exclude->left, exclude->right,
++                                               !!(flags & TPM_RIGHTALIGN) ))
++            {
++                SetRect( &rect, x, y, popup_add( x, cx ), popup_add( y, cy ) );
++                break;
++            }
++        }
++    }
++
++    *popup = rect;
++    return TRUE;
++}
++
+ /***********************************************************************
+  *           PopupMenuWndProcA
+  */
+diff --git a/dlls/user32/user32.spec b/dlls/user32/user32.spec
+index 0645792..801a11f 100644
+--- a/dlls/user32/user32.spec
++++ b/dlls/user32/user32.spec
+@@ -244,7 +244,7 @@
+ # @ stub BuildReasonArray
+ @ stdcall CalcChildScroll(long long)
+ @ stdcall CalcMenuBar(long long long long ptr) CalcMenuBar
+-# @ stub CalculatePopupWindowPosition
++@ stdcall CalculatePopupWindowPosition(ptr ptr long ptr ptr)
+ @ stdcall CallMsgFilter(ptr long) NtUserCallMsgFilter
+ @ stdcall CallMsgFilterA(ptr long) NtUserCallMsgFilter
+ @ stdcall CallMsgFilterW(ptr long) NtUserCallMsgFilter
+diff --git a/include/winuser.h b/include/winuser.h
+index b74bc3f..5df8828 100644
+--- a/include/winuser.h
++++ b/include/winuser.h
+@@ -1652,6 +1652,7 @@ typedef struct tagACCEL
+ #define TPM_VERNEGANIMATION 0x2000
+ #define TPM_NOANIMATION     0x4000
+ #define TPM_LAYOUTRTL       0x8000
++#define TPM_WORKAREA        0x10000
+ 
+ typedef struct tagTPMPARAMS
+ {
+@@ -3913,6 +3914,7 @@ WINUSERAPI LONG        WINAPI BroadcastSystemMessageExA(DWORD,LPDWORD,UINT,WPARA
+ WINUSERAPI LONG        WINAPI BroadcastSystemMessageExW(DWORD,LPDWORD,UINT,WPARAM,LPARAM,PBSMINFO);
+ #define                       BroadcastSystemMessageEx WINELIB_NAME_AW(BroadcastSystemMessageEx)
+ WINUSERAPI void        WINAPI CalcChildScroll(HWND, INT);
++WINUSERAPI BOOL        WINAPI CalculatePopupWindowPosition(const POINT*,const SIZE*,UINT,RECT*,RECT*);
+ WINUSERAPI BOOL        WINAPI CallMsgFilterA(LPMSG,INT);
+ WINUSERAPI BOOL        WINAPI CallMsgFilterW(LPMSG,INT);
+ #define                       CallMsgFilter WINELIB_NAME_AW(CallMsgFilter)
