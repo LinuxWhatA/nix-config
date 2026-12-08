@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 后台跑（`wine-3dsmax run &` 或 Ctrl+Z 后 bg）时写 tty 会吃内核 SIGTTOU 被停成 T，退出路径
+# cleanup 的 echo 就会把这层壳自己挂住。忽略该信号后写 tty 直接成功、不再触发停止（EIO 属于
+# 孤儿进程组/终端挂断那条路，与此无关）；SIGTSTP 不动，Ctrl+Z 仍可挂起。
+# SIG_IGN 会跨 fork+exec 继承，所以子脚本与 wine 也都不再因写 tty 被停。
+# 上面 default.nix 还给 run-3dsmax.sh 单独注了一句同样的 trap：那条只对"绕过本入口、直接执行
+# store 里的 run 脚本"有效，是兜底而非重复——经本入口起的进程早已从这儿继承了 SIG_IGN。
+# SIGTTIN 一并忽略：本包自己不读 tty，但 wine 里的应用可能读 stdin，后台读 tty 会被停住，
+# 忽略后变成 EIO（读写失败而非挂起），对 GUI 应用更可接受。
+trap "" SIGTTOU SIGTTIN
+
 : "${MAX_REPO:?请通过 wine-3dsmax 包装入口运行}"
+# 包根由 wrapProgram 显式传入：从 MAX_REPO 反推要剥后缀，剥不掉时 % 会静默原样返回、后续全错。
+: "${MAX_ROOT:?请通过 wine-3dsmax 包装入口运行}"
 
 source "$MAX_REPO/scripts/procscan.sh"
 # env.sh 给出 WINEPREFIX/LOGS/WINEARCH/WINEDLLOVERRIDES/WINEDEBUG——子脚本都靠它取这些值，
@@ -15,7 +27,10 @@ usage() {
 
 运行
   run [file.max…]                  启动 3ds Max；退出时收干本 prefix（应用还活着就只提示）
-  kill                             收干本 prefix 的 wine 会话（会一并结束同 prefix 的所有实例）
+  kill                             收干本 prefix 的 wine 会话（会一并结束同 prefix 的所有实例）；
+                                   同时清掉被 Ctrl+Z / 后台挂起、wineserver 管不到的启动壳。
+                                   只认当前这版构建的路径：nixos-rebuild 换代后，旧版构建留下的
+                                   挂起壳要由旧版自己的 kill 收（旧 store 未 GC 时才会遇到）
   running                          列出在跑的 3dsmax.exe（没在跑时退出码 1）
 
 安装（按此顺序；setup-runtimes 先跑，prefix 由它建）
@@ -63,7 +78,7 @@ case "${1:-}" in
       echo "3ds Max 没在跑"
       exit 1
     fi
-    echo "3ds Max 在跑：$(tr '\n' ' ' <<<"$pids")"
+    echo "3ds Max 在跑：${pids//$'\n'/ }"
     exit 0
     ;;
   kill)
@@ -73,11 +88,24 @@ case "${1:-}" in
     case $status in
       0) echo "已收干 $WINEPREFIX" ;;
       1) echo "$WINEPREFIX 没有运行中的 wine 会话" ;;
-      *)
-        echo "wineserver -k 返回 $status：$WINEPREFIX 可能没收干" >&2
-        exit "$status"
-        ;;
+      *) echo "wineserver -k 返回 $status：$WINEPREFIX 可能没收干" >&2 ;;
     esac
+    # wineserver 只管 wine 进程。启动壳不在它的名单里——入口 bin/wine-3dsmax 被 makeWrapper 用
+    # exec 换成 .wine-3dsmax-wrapped（同一 pid，不新增进程），再由它起 run-3dsmax.sh：实际是
+    # 2 个进程、3 个名字。前台按过 Ctrl+Z、或后台作业写 tty 撞上 SIGTTOU 时它们停在 T 状态，
+    # 收干之后 ps 里照样留着几行 bash，而且停止态对 SIGTERM 只挂起。所以这里补收一次，
+    # 口径按包路径。这一层单独用 `|| reap_status=$?` 接住，是为了别让 set -e 在收不掉时直接
+    # 退出、把更完整的信息吞掉。
+    reap_status=0
+    reaped=$(procscan_reap_launchers "$MAX_ROOT") || reap_status=$?
+    if [[ -n $reaped ]]; then
+      printf '已结束残留的启动壳：%s\n' "${reaped//$'\n'/ }"
+    fi
+    ((status == 0 || status == 1)) || exit "$status"
+    # 收不掉是独立于 wineserver 的另一条失败通道：不能写成 status=$reap_status 再走上面那行，
+    # 那样 reap 的 1 会和"本来就没有会话"的 1 混在一起被放行；也不能盖掉 wineserver 更具体的
+    # 非 0 码（它已经在这之前 exit 了）。所以放在 wineserver 判定之后单独退。
+    ((reap_status == 0)) || exit "$reap_status"
     exit 0
     ;;
   *)
@@ -111,7 +139,7 @@ cleanup() {
   local others
   others=$(procscan_pids 3dsmax.exe)
   if [[ -n $others ]]; then
-    echo "机器上还有 3ds Max 在跑（$(tr '\n' ' ' <<<"$others")），跳过收干（可能属于别的 prefix）" >&2
+    echo "机器上还有 3ds Max 在跑（${others//$'\n'/ }），跳过收干（可能属于别的 prefix）" >&2
     return 0
   fi
   local status=0

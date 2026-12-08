@@ -152,6 +152,15 @@ stdenvNoCC.mkDerivation {
     substituteInPlace scripts/run-3dsmax.sh \
       --replace-fail 'cd "$WINEPREFIX/drive_c/Program Files/Autodesk/3ds Max 2027"' \
                      'cd "$WINEPREFIX/drive_c/Program Files/Autodesk/3ds Max 2027" || exit 1'
+    # 后台作业（`wine-3dsmax run &`，或按过 Ctrl+Z 再 bg）里任何写 tty 的动作都会吃到内核的
+    # SIGTTOU，整个进程组被停成 T 状态——上游脚本开头那句 "logging to …" 就够触发。停下后
+    # wineserver -k 收不到它（它不是 wine 进程），SIGTERM 也只挂起不投递，看起来就是"收干了
+    # 还留着两行 bash"。忽略 TTIN/TTOU 让后台输出不再触发停止；SIGTSTP 不动，Ctrl+Z 仍可挂起。
+    # 这条只兜底"绕过 wine-3dsmax 入口、直接执行本脚本"的情形：经入口起的进程由
+    # wine-3dsmax.sh 顶部的 trap 继承 SIG_IGN，走到这里时已无 TTOU 风险。
+    substituteInPlace scripts/run-3dsmax.sh \
+      --replace-fail 'mkdir -p "$LOGS"' \
+                     'trap "" SIGTTOU SIGTTIN; mkdir -p "$LOGS"'
     # 本机装的是 2026，上游把安装目录、MSI 安装目标、桌面项标识、几处 "unpacked 3ds Max 2027
     # media" 的报错文案全写死 2027。路径统一换掉后，"装进去的目录"和"各处去找的目录"是同一个，
     # 不必再在 drive_c 里给 2027 建软链；文案也跟着改，免得报错把人指向错版本。
@@ -208,6 +217,7 @@ stdenvNoCC.mkDerivation {
     patchShebangs $out/bin/wine-3dsmax
     wrapProgram $out/bin/wine-3dsmax \
       --set MAX_REPO "$out/share/wine-3dsmax" \
+      --set MAX_ROOT "$out" \
       --prefix PATH : "${lib.makeBinPath runtimeTools}"
 
     # 补丁 wine 单独可调用；加前缀是为了避开 home.packages 里系统 wine 的同名 bin/wine 冲突，
