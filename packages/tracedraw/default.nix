@@ -17,11 +17,11 @@
 }:
 let
   pname = "tracedraw";
-  version = "0.57.1";
+  version = "0.59.0";
 
   src = fetchurl {
     url = "https://github.com/tracedraw/tracedraw/releases/download/v${version}/tracedraw-${version}-linux-amd64.AppImage";
-    hash = "sha256-wqnvyoYYv7VAwZK5IqESXiw2osjXvn4ZOW8ZmqrKN/M=";
+    hash = "sha256-UzABmGvN+ouJpFXytI1QlJy7g7sOqa486alCU96LFVg=";
   };
 
   appimageContents = appimageTools.extract {
