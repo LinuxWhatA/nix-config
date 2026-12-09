@@ -111,9 +111,9 @@ let
     # 落 $HOME/.dsh 而非 /tmp——本仓 persist.nix 开了 boot.tmp.cleanOnBoot，/tmp 重启即清空。
     backupRoot="$HOME/.dsh/sync-backups/$(basename "$profile")-$(date -u +%Y%m%dT%H%M%SZ)"
     mkdir -p "$backupRoot"
-    cp "$manifest" "$backupRoot/package.json"
+    ${pkgs.coreutils}/bin/cp --reflink=auto "$manifest" "$backupRoot/package.json"
     if [ -f "$profile/pnpm-lock.yaml" ]; then
-      cp "$profile/pnpm-lock.yaml" "$backupRoot/pnpm-lock.yaml"
+      ${pkgs.coreutils}/bin/cp --reflink=auto "$profile/pnpm-lock.yaml" "$backupRoot/pnpm-lock.yaml"
     fi
     # 含本次共留 5 份（本次 + 4 份历史），避免每次重跑都堆一份
     (ls -1dt "$HOME/.dsh/sync-backups"/*/ 2>/dev/null | tail -n +6 | xargs -r rm -rf) || true
