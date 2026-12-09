@@ -63,6 +63,13 @@ in
     # 三档均可切换；代价是 MIFS 键盘背光 LED 与风扇/温度 hwmon 一并停用，
     # 热键仍由 redmi-wmi 处理、不受影响。
     blacklistedKernelModules = [ "bitland_mifs_wmi" ];
+
+    # 本机蓝牙/WiFi 组合芯片 MT7921 走 PCIe（mt7921e），ASPM 偶发导致整颗芯片挂死、
+    # 与 WiFi 同用 2.4G 频段时更不稳定；关闭 ASPM 换取稳定（代价是略增功耗）。
+    # 该参数仅对 mt7921e 有意义，故只留在本机而非共享的 bluetooth.nix
+    extraModprobeConfig = ''
+      options mt7921e disable_aspm=1
+    '';
   };
 
   networking.hostName = "redmi";
