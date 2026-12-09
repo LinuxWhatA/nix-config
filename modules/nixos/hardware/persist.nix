@@ -14,10 +14,9 @@
     files = [
       "/etc/machine-id"
     ];
+    hideMounts = true;
     directories = [
       "/etc/NetworkManager/system-connections"
-      "/var/lib"
-      "/var/log"
       "/srv"
       # 当 / 为 tmpfs 时，/tmp 占用内存，Nix 构建易 OOM
       "/tmp"
