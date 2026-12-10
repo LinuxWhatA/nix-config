@@ -17,6 +17,8 @@
     ];
   };
 
+  # argv.json 与 settings.json 都由 VSCode 自己维护（运行时可能改写），故都走
+  # mergeJson 注入默认值：用户/应用已有的键优先，文件保持可写，不被 store 软链顶掉。
   home.activation.vscodeSettings =
     pkgs.mergeJson ".vscode/argv.json" {
       "locale" = "zh-cn";
