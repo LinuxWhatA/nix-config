@@ -8,7 +8,8 @@ in
   # 用符号链接将其指向 store 内的应用树；/var/log/awesun 为日志目录
   systemd.tmpfiles.rules = [
     "L+ /usr/local/awesun - - - ${pkg}/opt/awesun"
-    "d /var/log/awesun 0777 root root -"
+    # root 运行的守护进程写日志即可，无需把目录开放给所有本地用户（符号链接攻击面）
+    "d /var/log/awesun 0755 root root -"
   ];
 
   systemd.services.sunloginclient = {
