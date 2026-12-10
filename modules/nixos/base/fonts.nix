@@ -2,12 +2,10 @@
 
 {
   fonts = {
-    # mkForce 保持开启（防御性）：
-    # nixpkgs build-image 变体 iso/iso-installer 分别来自 iso-image.nix /
-    # installation-cd-base.nix，实测均不含 fontconfig 覆盖，ISO 中本就是 true。
-    # 但若有人显式合并官方安装盘配置（installation-cd-minimal.nix，其内部为
-    #   fonts.fontconfig.enable = lib.mkOverride 500 false;
-    # 优先级 500 > 普通赋值 100，会把字体关掉），mkForce(50) 是唯一能顶住的手段。
+    # 所有主机都要 fontconfig，故用 mkForce 保持开启（防御性）。优先级数字越小越强：
+    # mkForce(50) 能压过 installation-cd-minimal.nix 的 `mkOverride 500 false`。
+    # 全树实测只有这一处覆盖，普通赋值(100) 也足以压住它；保留 mkForce 只为将来
+    # 合并更低优先级的镜像配置时不被静默关掉（ISO 变体实测本无覆盖）。
     # 来源：nixpkgs nixos/modules/installer/cd-dvd/installation-cd-minimal.nix
     fontconfig.enable = lib.mkForce true;
     enableDefaultPackages = true;
