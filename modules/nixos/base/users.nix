@@ -7,6 +7,9 @@
 {
   users.users.${flake.config.me.username} = {
     isNormalUser = true;
+    # 固定 UID：NTFS 挂载选项（hosts/*/hardware-configuration.nix）的 uid= 要引用同一事实，
+    # 自动分配虽然当前也是 1000，但换机器/加用户后不再保证。
+    uid = 1000;
     shell = pkgs.zsh;
     extraGroups = [
       "wheel"
