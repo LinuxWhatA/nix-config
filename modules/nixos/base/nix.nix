@@ -24,14 +24,12 @@
       experimental-features = [
         "flakes"
         "nix-command"
-        "ca-derivations"
         "configurable-impure-env"
       ];
       impure-env = [
         "http_proxy"
         "https_proxy"
       ];
-      warn-dirty = false;
 
       # GC 时保留当前系统构建闭包（drv 及其所有输入输出，含 FOD 与编译器），
       # 防止 gnulib/gcc 等被回收后从网络重新下载。
