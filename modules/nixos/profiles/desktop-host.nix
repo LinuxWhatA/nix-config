@@ -12,6 +12,7 @@ in
   imports = [
     ../base/default.nix
     ../desktop/console.nix
+    ../desktop/inputmethod.nix
     ../desktop/plasma6.nix
     ../gui/uur.nix
     ../gui/thunar.nix
@@ -34,4 +35,7 @@ in
     ../../home/cli/default.nix
     ../../home/gui/default.nix
   ];
+
+  # sshd 的策略与 hardening 在 base/openssh.nix，服务本身按主机开：桌面主机要远程登录
+  services.openssh.enable = true;
 }

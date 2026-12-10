@@ -43,8 +43,9 @@
     ];
     # WSLg 合成器独占 zwp_input_method_v1，fcitx5 的 wayland 前端绑定被拒而崩溃
     # （microsoft/wslg#1430），故只能走 X11 前端，GUI 应用须强制 XWayland 后端。
-    # 这些变量是全局 PAM 会话级（SSH/TTY 也会读到），与 base/locale.nix 的"避免污染
-    # tty/SSH"原则相悖；WSL 无真实 TTY 且默认无 SSH，故接受该取舍——若日后启用 SSH，
+    # 这些变量是全局 PAM 会话级（SSH/TTY 也会读到），与 desktop/inputmethod.nix 的"避免污染
+    # tty/SSH"原则相悖；WSL 无真实 TTY 且本机不开 sshd（base/openssh.nix 只提供策略、
+    # 不 enable，见 hosts/test 的显式打开），故接受该取舍——若日后启用 SSH，
     # 需按会话过滤这些变量。
     sessionVariables = {
       # greetd 是系统服务，其 PAM 会话拿不到 WSLg 注入的显示变量；wlroots 自动后端

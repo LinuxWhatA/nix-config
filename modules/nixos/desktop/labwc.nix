@@ -7,6 +7,8 @@
 }:
 let
   cfg = config.desktop.labwc;
+  # 在模块顶层捕获：HM 块是裸 attrset，内部 config 解析到 NixOS 侧才拿到带 addons 的包装
+  fcitx5 = config.i18n.inputMethod.package;
   # greetd 直拉模型下合成器退出后无人收回 graphical-session.target：它被常驻的
   # portal/gvfs 等 PartOf 服务维持 active，注销重登时集成段 start labwc-session.target
   # （BindsTo graphical，反向不停它）不会重新激活该目标，wantedBy 的 noctalia（收到
@@ -63,6 +65,15 @@ in
   };
 
   config = {
+    # 依赖 desktop/inputmethod.nix：漏导时 i18n.inputMethod.package 为 null，
+    # ${null} 会在求值期报 "cannot coerce null to a string"；这条断言把原因说清楚。
+    assertions = [
+      {
+        assertion = config.i18n.inputMethod.enable;
+        message = "desktop/labwc.nix 依赖 desktop/inputmethod.nix，请同时导入";
+      }
+    ];
+
     # labwc 为独立合成器，需自行补齐系统级认证与电源能力
     security.polkit.enable = true;
 
@@ -155,7 +166,7 @@ in
         # 合成器环境（用户实例拿不到）；WSL 经 desktop.labwc.fcitx5Args 追加
         # --disable=wayland,waylandim（见 hosts/wsl/default.nix）。
         autostart = [
-          "${config.i18n.inputMethod.package}/bin/fcitx5 -d --replace${
+          "${fcitx5}/bin/fcitx5 -d --replace${
             lib.optionalString (cfg.fcitx5Args != [ ]) (" " + lib.escapeShellArgs cfg.fcitx5Args)
           }"
         ];

@@ -13,6 +13,7 @@ in
     flake.config.nixosModules.base.default
     flake.config.nixosModules.gui.clash
     flake.config.nixosModules.gui.thunar
+    flake.config.nixosModules.desktop.inputmethod
     flake.config.nixosModules.desktop.labwc
     flake.config.nixosModules.desktop.wslg
   ];

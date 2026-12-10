@@ -7,13 +7,17 @@
 {
   services = {
     desktopManager.gnome.enable = true;
-    displayManager.gdm.enable = true;
-    displayManager.gdm.autoSuspend = false;
-    gnome.games.enable = false;
-    displayManager.autoLogin = {
-      enable = true;
-      user = flake.config.me.username;
+    displayManager = {
+      gdm = {
+        enable = true;
+        autoSuspend = false;
+      };
+      autoLogin = {
+        enable = true;
+        user = flake.config.me.username;
+      };
     };
+    gnome.games.enable = false;
   };
 
   environment.gnome.excludePackages = with pkgs; [

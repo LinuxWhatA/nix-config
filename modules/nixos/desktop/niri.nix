@@ -5,6 +5,9 @@
   ...
 }:
 let
+  # 输入法包在模块顶层捕获：HM 块是裸 attrset，内部 config 解析到 NixOS 侧才拿到带 addons 的包装
+  fcitx5 = config.i18n.inputMethod.package;
+
   # 输入法环境注入：noctalia 拉起的 XWayland 应用（如 wechat）继承的是 systemd/D-Bus
   # 用户环境；niri-session 启动时会把自身进程环境整体导入该环境（HM niri 模块注明
   # systemd.variables 对 niri 无用），因此只需在拉起 niri-session 前 export 这些变量，
@@ -19,6 +22,15 @@ let
   '';
 in
 {
+  # 依赖 desktop/inputmethod.nix：漏导时 i18n.inputMethod.package 为 null，
+  # ${null} 会在求值期报 "cannot coerce null to a string"；这条断言把原因说清楚。
+  assertions = [
+    {
+      assertion = config.i18n.inputMethod.enable;
+      message = "desktop/niri.nix 依赖 desktop/inputmethod.nix，请同时导入";
+    }
+  ];
+
   programs.niri.enable = true;
 
   security.polkit.enable = true; # polkit 认证弹窗由 noctalia 原生 agent 提供（见 noctalia.nix）
@@ -173,7 +185,7 @@ in
       # （locale.nix 声明 addons 后由 nixpkgs 包装的 fcitx5-with-addons），
       # 直接写 pkgs.fcitx5 会另起一个不带词库/主题的实例
       extraConfig = ''
-        spawn-at-startup "${config.i18n.inputMethod.package}/bin/fcitx5" "-d" "--replace"
+        spawn-at-startup "${fcitx5}/bin/fcitx5" "-d" "--replace"
       '';
     };
 

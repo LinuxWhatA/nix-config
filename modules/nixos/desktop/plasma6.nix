@@ -5,7 +5,22 @@
   ...
 }:
 
+let
+  # 在模块顶层捕获 NixOS 侧的 fcitx5 包（带 locale.nix 的 addons）。HM 块是裸 attrset，
+  # 其内部 config 按词法作用域解析到 NixOS 侧才拿得到这个值；改写成函数模块会静默取到 null。
+  fcitx5WaylandLauncher = "${config.i18n.inputMethod.package}/share/applications/fcitx5-wayland-launcher.desktop";
+in
+
 {
+  # 依赖 desktop/inputmethod.nix：漏导时 i18n.inputMethod.package 为 null，
+  # ${null} 会在求值期报 "cannot coerce null to a string"；这条断言把原因说清楚。
+  assertions = [
+    {
+      assertion = config.i18n.inputMethod.enable;
+      message = "desktop/plasma6.nix 依赖 desktop/inputmethod.nix，请同时导入";
+    }
+  ];
+
   # KDE PIM 由 plasma6 模块默认开启（programs.kde-pim.enable = mkDefault true），
   # 会带入 kontact/kmail/merkuro/ktnef/kdepim-runtime/akonadi 等；这些包不在
   # environment.plasma6.excludePackages 的 optionalPackages 列表里，excludePackages 排不掉，
@@ -21,7 +36,7 @@
     # defaultSession，换 DM 或改会话名都不必再动这里
     displayManager.autoLogin = {
       enable = true;
-      user = "${flake.config.me.username}";
+      user = flake.config.me.username;
     };
     desktopManager.plasma6.enable = true;
 
@@ -97,8 +112,7 @@
         "klipperrc"."General"."IgnoreImages" = false; # 启用剪切板图片
         "klipperrc"."General"."MaxClipItems" = 200; # 剪切板最大条目数
         # 社区推荐 launcher 变体：fcitx5 自带同名 org.fcitx.Fcitx5 D-Bus 激活服务
-        "kwinrc"."Wayland"."InputMethod" =
-          "${config.i18n.inputMethod.package}/share/applications/fcitx5-wayland-launcher.desktop";
+        "kwinrc"."Wayland"."InputMethod" = fcitx5WaylandLauncher;
         "kwinrc"."Plugins"."wobblywindowsEnabled" = true; # 窗口惯性晃动特效
         "kwinrc"."Plugins"."squashEnabled" = false; # 关闭（收缩）最小化动画
         "kwinrc"."Plugins"."magiclampEnabled" = true; # 开启（神灯）最小化动画
