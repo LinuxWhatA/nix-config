@@ -9,18 +9,23 @@ let
     options = {
       username = lib.mkOption {
         type = lib.types.str;
+        description = "登录用户名，同时用于 Home-manager 托管与主机侧引用";
+        example = "alice";
       };
       fullname = lib.mkOption {
         type = lib.types.str;
+        description = "Git 提交者姓名";
+        example = "Alice";
       };
       email = lib.mkOption {
         type = lib.types.str;
+        description = "Git 提交者邮箱";
+        example = "alice@example.com";
       };
       sshKey = lib.mkOption {
         type = lib.types.str;
-        description = ''
-          SSH public key
-        '';
+        description = "SSH 公钥，用于 authorized_keys 与 nix.sshServe 的白名单";
+        example = "ssh-ed25519 AAAA... alice@example.com";
       };
     };
   };
@@ -32,11 +37,13 @@ in
   options = {
     me = lib.mkOption {
       type = userSubmodule;
+      description = "当前用户身份数据（用户名、姓名、邮箱、SSH 公钥），由根 config.nix 提供";
     };
 
     # 数据源同在根 config.nix：flake 侧 nixConfig 与系统侧 nix.settings 取这一份
     nixSubstituters = lib.mkOption {
       type = lib.types.listOf lib.types.str;
+      description = "二进制缓存列表；flake 侧 nixConfig 与系统侧 nix.settings 取这一份";
     };
 
     # 构造 pkgs 的公共参数：系统侧（base/nix.nix 的 nixpkgs）与 flake 侧（per-system.nix）
@@ -52,7 +59,8 @@ in
           problems.handlers."gtk+".broken = "warn";
         };
       };
-      description = "Common arguments for importing nixpkgs";
+      description = "构造 pkgs 的参数：系统侧（base/nix.nix 的 nixpkgs）与 flake 侧（per-system.nix）共用，避免两处产物分叉";
+      example = lib.literalExpression "{ config.allowUnfree = true; }";
     };
   };
 }
