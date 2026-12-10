@@ -16,4 +16,8 @@
   home-manager.users.${flake.config.me.username}.imports = [
     flake.config.homeModules.cli.default
   ];
+
+  # base.openssh 只提供 sshd 策略、不开服务；test 专门验证 hardening 承诺（拒 root/密码登录），
+  # 故显式打开，否则 checks 的 sshd 断言在 test 上退化为空转。
+  services.openssh.enable = true;
 }
