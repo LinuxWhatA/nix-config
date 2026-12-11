@@ -19,6 +19,7 @@ VT_CF/CLIPDATA 头，再在 WMF 里找 STRETCHDIB 记录，最后取它后面的
 用法：extract.py <源 .max> <输出 .png> [请求边长]
   请求边长忽略：输出内嵌图原生尺寸（512 宽是 Max 的默认缩略图尺寸，不是格式常量）。
 """
+
 import struct
 import sys
 
@@ -91,7 +92,9 @@ def _find_stretchdib(wmf: bytes) -> tuple[bytes, int, int]:
     raise ValueError("WMF 中找不到 META_STRETCHDIB")
 
 
-def _dib_image(wmf: bytes, rec_pos: int, rec_size: int, max_w: int, max_h: int) -> Image.Image:
+def _dib_image(
+    wmf: bytes, rec_pos: int, rec_size: int, max_w: int, max_h: int
+) -> Image.Image:
     """从 STRETCHDIB 记录解出 DIB，返回按原生宽高、自上而下的 RGB 图。"""
     dib = rec_pos + 4 + 2 + _STRETCHDIB_PARAMS
     if dib + 40 > len(wmf):
@@ -112,12 +115,17 @@ def _dib_image(wmf: bytes, rec_pos: int, rec_size: int, max_w: int, max_h: int) 
     if bi_size < 40 or dib + bi_size > len(wmf):
         raise ValueError("BITMAPINFOHEADER 尺寸异常: %d" % bi_size)
     if w <= 0 or h == 0 or planes != 1 or comp != 0 or bitcnt not in (24, 32):
-        raise ValueError("不支持的 DIB: %dx%d planes=%d bpp=%d comp=%d" % (w, h, planes, bitcnt, comp))
+        raise ValueError(
+            "不支持的 DIB: %dx%d planes=%d bpp=%d comp=%d"
+            % (w, h, planes, bitcnt, comp)
+        )
     abs_h = abs(h)
     if w > 4096 or abs_h > 4096:
         raise ValueError("DIB 尺寸异常: %dx%d" % (w, abs_h))
     if max_w and max_h and (max_w, max_h) != (w, abs_h):
-        raise ValueError("DIB 尺寸 %dx%d 与 Max 宽高头 %dx%d 不一致" % (w, abs_h, max_w, max_h))
+        raise ValueError(
+            "DIB 尺寸 %dx%d 与 Max 宽高头 %dx%d 不一致" % (w, abs_h, max_w, max_h)
+        )
 
     step = bitcnt // 8
     palette = clr_used * 4 if clr_used else 0

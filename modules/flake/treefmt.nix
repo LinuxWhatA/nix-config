@@ -17,6 +17,10 @@
           no-lambda-arg = true;
           no-lambda-pattern-names = true;
         };
+        # 仓库里现在有会改文件的 Python（packages/ai8-close）：格式化与 lint 都交给 ruff，
+        # 否则这类文件连末尾换行、行宽都没有门禁。ruff-check 带 --fix，能自动修的当场修。
+        ruff-format.enable = true;
+        ruff-check.enable = true;
       };
     };
   };

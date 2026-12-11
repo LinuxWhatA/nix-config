@@ -1,0 +1,10 @@
+# 仓库里唯一的 Python 是 packages/ai8-close/ai8-close.py：规则集钉在这里，理由有二。
+# 一、`nix fmt` 在本机跑 ruff 会读 ~/.config/ruff 的配置，而 `nix flake check` 在沙箱里
+#     HOME 是 /homeless-shelter、读不到它——两边规则不一致，本地红、门禁绿就是假绿。
+# 二、ruff 各版本的默认规则集会变（0.17 起默认就报 UP/EXE），显式 select 才不随升级漂移。
+line-length = 88
+
+[lint]
+# pycodestyle 的导入/语法层面（E4/E7/E9）加 pyflakes（F）加 import 排序（I）：
+# 这几类都是能自动修、且与「脚本改文件」这件事直接相关的规则；风格迁移类（UP）不在这里强制。
+select = ["E4", "E7", "E9", "F", "I"]
