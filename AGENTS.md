@@ -71,4 +71,5 @@ NixOS 配置仓库（flake-parts + 自定义目录自动接线）。
 ## 架构决策
 
 - 架构：采用 Modular+autowire；已否决迁往 Dendritic（单 class、主机少共性大、迁移是架构级重写）。
+- 模块树的键由文件路径机械生成（目录即键、`default.nix` 即 `.default`），attrpath 可直接反推文件位置，故不存在"特性定义与导入名解耦、须全仓搜索才知道包含什么"的代价——这正是 profile 内一律用相对路径、且不迁 Dendritic 的理由；代价是移动文件必然改键，且未被任何主机引用的模块不进任何求值面。
 - `home-manager.users.<me>` 写**裸 attrset** 时（plasma6.nix 即如此），内部 `config`/`pkgs` 按词法作用域解析为 **NixOS 侧**，HM 选项不可见（kwinrc 的 InputMethod 正靠此拿到 NixOS 侧 fcitx5-with-addons；HM 侧 `i18n.inputMethod.package` 实为 null）；要引用 HM 选项必须改函数模块 `{ config, ... }:`，并把 NixOS 侧值以 let 闭包捕获。
