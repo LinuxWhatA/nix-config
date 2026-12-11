@@ -236,8 +236,88 @@ let
         "flake.nix 里没定位到 substituters 块（该块须顶格以 \"substituters = [\" 开头，整行与多行两种形态都认）；config.nix 现为 ${fmt config.nixSubstituters}"
       ];
 
+  # ai8-close 是纯 Python、只被 Dolphin 右键调用，没有测试框架会碰它；这里用一份夹具把
+  # 「--check 发现 → 补线位置正确 → 幂等 → 别家 .ai 不碰 → 权限保留」串成一次构建，
+  # 让它也进 `nix flake check`。夹具模仿 TraceDraw 的真实输出：两段子路径共用一个绘制
+  # 算子、都没有回到起点。
+  ai8CloseCheck = pkgs.runCommand "ai8-close.check" { nativeBuildInputs = [ pkgs.ai8-close ]; } ''
+    set -eu
+    work=$(mktemp -d)
+    cd "$work"
+
+    # 退出码是脚本对外的契约：1 有待补、2 参数错、3 有文件被跳过或读写失败。
+    expect() {
+      want=$1
+      shift
+      set +e
+      "$@" > /dev/null 2>&1
+      got=$?
+      set -e
+      [ "$got" -eq "$want" ] || { echo "退出码 $got，应为 $want：$*" >&2; exit 1; }
+    }
+
+    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n0 0 m\n10 10 L\n20 20 m\n30 30 L\nf\n' > a.ai
+    set +e
+    ai8-close --check a.ai > check.txt
+    code=$?
+    set -e
+    [ "$code" -eq 1 ] || { echo "--check 有待补时应退出 1，实际 $code" >&2; exit 1; }
+    grep -q '缺闭合段 2' check.txt
+
+    expect 0 ai8-close --no-backup a.ai
+    grep -qx '0 0 L' a.ai
+    grep -qx '20 20 L' a.ai
+    [ "$(grep -c ' L$' a.ai)" -eq 4 ]
+
+    cp a.ai before.ai
+    expect 0 ai8-close --no-backup a.ai
+    cmp before.ai a.ai
+
+    printf '%%!PS-Adobe-3.0\n0 0 m\n10 10 L\nf\n' > b.ai
+    expect 3 ai8-close --no-backup b.ai
+    # 别家 .ai 原样不动：一行 lineto 都没多
+    [ "$(grep -c ' L$' b.ai)" -eq 1 ]
+
+    expect 2 ai8-close --check
+    expect 2 ai8-close -o out.ai a.ai b.ai
+    expect 3 ai8-close --check missing.ai
+
+    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n0 0 m\n10 10 L\nf\n' > c.ai
+    chmod 640 c.ai
+    expect 0 ai8-close --no-backup c.ai
+    [ "$(stat -c %a c.ai)" = 640 ]
+
+    (umask 077 && ai8-close -o d.ai c.ai > /dev/null)
+    [ "$(stat -c %a d.ai)" = 600 ]
+
+    # 真实形状的夹具：按 crates/io/src/ai.rs（tracedraw v0.59.0）的写出顺序拼出四类对象
+    # ——填充+描边的矩形、圆环复合路径（曲线回到起点，不该补）、开放折线（大写 S，不该补）、
+    # 裁剪组（帧是 W + n，不绘制也不补；内容是矩形，该补）。它挡的是"解析器只对自己的假设
+    # 自洽"：算子种类、*u/*U 复合路径、q/W/n/Q 裁剪组、闭合与开口的大小写都在里面。
+    cp ${../../packages/ai8-close/tests/sample.ai} sample.ai
+    set +e
+    ai8-close --check sample.ai > sample.txt
+    code=$?
+    set -e
+    [ "$code" -eq 1 ] || { echo "夹具应报告待补，实际退出 $code" >&2; exit 1; }
+    grep -q '子路径 6，缺闭合段 2' sample.txt
+    expect 0 ai8-close --no-backup sample.ai
+    grep -qx '10 20 L' sample.ai
+    grep -qx '320 320 L' sample.ai
+    [ "$(grep -c ' L$' sample.ai)" -eq 12 ]
+    [ "$(grep -c ' C$' sample.ai)" -eq 8 ]
+    cp sample.ai sample.before
+    expect 0 ai8-close --no-backup sample.ai
+    cmp sample.before sample.ai
+
+    touch $out
+  '';
+
 in
 {
-  flake.checks.x86_64-linux.host-baseline = mkCheck "host-baseline" (map (c: c.n) fails);
-  flake.checks.x86_64-linux.substituters-in-sync = mkCheck "substituters-in-sync" substituterGaps;
+  flake.checks.x86_64-linux = {
+    ai8-close = ai8CloseCheck;
+    host-baseline = mkCheck "host-baseline" (map (c: c.n) fails);
+    substituters-in-sync = mkCheck "substituters-in-sync" substituterGaps;
+  };
 }

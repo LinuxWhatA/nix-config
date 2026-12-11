@@ -6,15 +6,49 @@
 { pkgs, ... }:
 
 {
-  home.packages = [ pkgs.tracedraw ];
+  home.packages = [
+    pkgs.tracedraw
+    pkgs.ai8-close
+  ];
 
-  # mimeApps 模块默认 enable=false，只设 defaultApplications 不会生成 ~/.config/mimeapps.list；
-  # 显式打开，下面这些关联才真正写入。
-  xdg.mimeApps.enable = true;
-  xdg.mimeApps.defaultApplications = {
-    # .cdr 的真实 MIME 是 application/vnd.corel-draw；desktop 的 canonical 由包内 desktop-file-edit
-    # 补齐（上游只写 application/x-cdr 历史别名），见 packages/tracedraw
-    "application/vnd.corel-draw" = [ "tracedraw.desktop" ];
+  # Dolphin 右键动作：对导出的经典 AI 跑 ai8-close（为什么只能在导出后处理、补的是什么，
+  # 见 packages/ai8-close/ai8-close.py 的 docstring）。
+  #
+  # MIME 只能写 application/illustrator：.ai 在本机一律判成它，连 PDF 兼容的 .ai 也一样（实测
+  # xdg-mime 与 file(1) 结论不同，KDE 认前者），所以靠 MIME 区分不出「经典 AI」——菜单会出现在
+  # 两种 .ai 上，由脚本内的 %%Creator: TraceDraw 判据把 PDF 版与别家 .ai 挡在外面。
+  #
+  # 两个动作：补线（就地，--no-backup：经典 AI 是导出产物，重导一次就有，素材目录里不必堆
+  # .bak）与只检查（不写文件，先看要补几条）。--notify：Dolphin 里没有 stdout，结果靠桌面
+  # 气泡报；管道里跑不带它就不会弹。
+  xdg = {
+    dataFile."kio/servicemenus/ai8-close.desktop".text = ''
+      [Desktop Entry]
+      Type=Service
+      MimeType=application/illustrator;
+      Actions=ai8Close;ai8Check;
+      X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+      X-KDE-Priority=TopLevel
+
+      [Desktop Action ai8Close]
+      Name=补齐 Illustrator 8 闭合线
+      Icon=tracedraw
+      Exec=${pkgs.ai8-close}/bin/ai8-close --notify --no-backup %F
+
+      [Desktop Action ai8Check]
+      Name=检查 Illustrator 8 闭合线（不写文件）
+      Icon=tracedraw
+      Exec=${pkgs.ai8-close}/bin/ai8-close --check --notify %F
+    '';
+
+    # mimeApps 模块默认 enable=false，只设 defaultApplications 不会生成 ~/.config/mimeapps.list；
+    # 显式打开，下面这些关联才真正写入。
+    mimeApps.enable = true;
+    mimeApps.defaultApplications = {
+      # .cdr 的真实 MIME 是 application/vnd.corel-draw；desktop 的 canonical 由包内
+      # desktop-file-edit 补齐（上游只写 application/x-cdr 历史别名），见 packages/tracedraw
+      "application/vnd.corel-draw" = [ "tracedraw.desktop" ];
+    };
   };
 
   # KDE6 的缩略图机制（FilePreviewJob）原生支持 freedesktop .thumbnailer，插件 Id 就是文件名

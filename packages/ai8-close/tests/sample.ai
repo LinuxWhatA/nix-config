@@ -1,0 +1,73 @@
+%!PS-Adobe-3.0
+%%Creator: TraceDraw
+%%AI8_CreatorVersion: 8.0
+%%Title: (ai8-close fixture)
+%%BoundingBox: 0 0 596 842
+%%HiResBoundingBox: 0 0 595.276 841.89
+%%DocumentProcessColors: Cyan Magenta Yellow Black
+%AI5_FileFormat 4.0
+%AI3_ColorUsage: Color
+%AI3_TemplateBox: 297.638 420.945 297.638 420.945
+%AI3_TileBox: 0 0 595.276 841.89
+%AI3_DocumentPreview: None
+%AI5_ArtSize: 595.276 841.89
+%AI5_NumLayers: 1
+%%EndComments
+%%BeginProlog
+%%EndProlog
+%%BeginSetup
+%%EndSetup
+%AI5_BeginLayer
+1 1 1 1 0 0 0 79 128 255 Lb
+(Layer 1) Ln
+1 0 0 0 k
+0 1 1 0 K
+2.835 w 0 j 0 J 4
+[] 0 d
+10 20 m
+170 20 L
+170 76.5 L
+10 76.5 L
+b
+0 0 0 0.75 k
+*u
+130 100 m
+130 116.569 116.569 130 100 130 C
+83.431 130 70 116.569 70 100 C
+70 83.431 83.431 70 100 70 C
+116.569 70 130 83.431 130 100 C
+f
+112 100 m
+112 106.627 106.627 112 100 112 C
+93.373 112 88 106.627 88 100 C
+88 93.373 93.373 88 100 88 C
+106.627 88 112 93.373 112 100 C
+f
+*U
+0 0 0 1 K
+0.5 w 0 j 0 J 4
+[] 0 d
+20 500 m
+200 500 L
+S
+u
+q
+300 300 m
+500 300 L
+500 400 L
+300 400 L
+W
+n
+0 1 0 0 k
+320 320 m
+480 320 L
+480 380 L
+320 380 L
+f
+Q
+U
+LB
+%AI5_EndLayer--
+%%PageTrailer
+%%Trailer
+%%EOF
