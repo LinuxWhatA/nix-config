@@ -13,8 +13,8 @@ TraceDraw 的经典 AI 写出器用绘制算子的大小写表达闭合，却不
 文件按字节读写、按原行尾插入，未做任何插入时不重写文件；就地改写保留原权限，符号链接
 写回目标本身。
 
-只认 TraceDraw 的产物（%%Creator: TraceDraw）：本工具只按它的方言（m/L/C）解析，别家
-AI8 用小写 l/c/v/y，撞上就拒绝，不改文件。
+只认 TraceDraw 的产物（%%Creator: TraceDraw）：本工具只按它的方言（m/L/C，每行一个算子
+且在行尾）解析，别家 AI8 用小写 l/c/v/y，或算子不在行尾，撞上就拒绝，不改文件。
 
 用法：
   ai8-close --check a.ai        只统计，有待补的段退出码 1
@@ -47,6 +47,9 @@ PAINT_OPS = CLOSED_OPS | OPEN_OPS | frozenset("nN")
 # TraceDraw 的写出器只用 m / L / C（crates/io/src/ai.rs）；别家 AI8 用 l / c / v / y，
 # 那套方言里没有 "L"，补进去等于改坏几何，故见到就拒绝这个文件。
 FOREIGN_OPS = frozenset("lcyv")
+# 解析器只认行尾那一个算子：行内再出现路径或绘制算子（含别家的小写算子）说明排版不是
+# TraceDraw 的，继续解析会静默给出「已闭合」的错结论，故整份文件拒绝。
+KNOWN_OPS = frozenset("mLC") | PAINT_OPS | FOREIGN_OPS
 
 
 class UsageError(Exception):
@@ -70,7 +73,7 @@ def tokens(line):
 def groups(lines):
     """按绘制算子分组：产出 (算子是否闭合, [子路径...])。
 
-    子路径是 [起点原文, 末点坐标, 末点所在行号]。一行里可以有多个 m 共用一个绘制算子，
+    子路径是 [起点原文, 末点坐标, 末点所在行号]。多个 m（各占一行）可以共用一个绘制算子，
     故先攒着，遇到算子才结算。
     """
     cur = None
@@ -78,6 +81,12 @@ def groups(lines):
     for i, line in enumerate(lines):
         t = tokens(line)
         op = t[-1] if t else ""
+        stray = [x for x in t[:-1] if x in KNOWN_OPS]
+        if stray:
+            raise DialectError(
+                "第 %d 行的算子 %s 不在行尾：TraceDraw 的写出器每行只写一个算子且在行尾，"
+                "本工具按那个方言解析，遇到别的排版就停下不改" % (i + 1, stray[0])
+            )
         if op in FOREIGN_OPS:
             raise DialectError(
                 "第 %d 行是路径算子 %s：TraceDraw 的写出器只写 m/L/C，本工具按那个方言"
@@ -165,6 +174,9 @@ def write_atomically(path, data, mode):
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(data)
+                # 改名先落盘、数据后落盘时（断电）目标会变成空文件，故先把数据刷到盘上再改名
+                f.flush()
+                os.fsync(f.fileno())
             # mkstemp 一律 0600；不补回原权限会把素材改成别人读不了
             os.chmod(tmp, mode)
             os.replace(tmp, path)
@@ -256,7 +268,8 @@ def parse(args):
     while i < len(args):
         a = args[i]
         if a == "-o":
-            if i + 1 >= len(args) or args[i + 1].startswith("-"):
+            # 空串不能当输出名：write_result() 用 out or name 取目标，空串会落成就地改写且不留备份
+            if i + 1 >= len(args) or not args[i + 1] or args[i + 1].startswith("-"):
                 raise UsageError("-o 需要一个输出文件名")
             if out is not None:
                 raise UsageError("-o 只能给一次")
