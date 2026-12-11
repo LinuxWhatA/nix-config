@@ -1,3 +1,5 @@
+{ lib, ... }:
+
 let
   exclude = [
     "default.nix"
@@ -6,6 +8,8 @@ let
 in
 {
   imports = map (fn: ./${fn}) (
-    builtins.filter (fn: !builtins.elem fn exclude) (builtins.attrNames (builtins.readDir ./.))
+    builtins.filter (fn: !builtins.elem fn exclude && lib.hasSuffix ".nix" fn) (
+      builtins.attrNames (builtins.readDir ./.)
+    )
   );
 }
