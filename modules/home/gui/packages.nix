@@ -19,5 +19,6 @@
     umu-launcher
     pdfcraft
     photocraft
+    trae
   ];
 }

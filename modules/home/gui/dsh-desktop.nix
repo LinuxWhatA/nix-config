@@ -18,9 +18,9 @@ let
 
   # 镜像放 state（不污染 ~/.dsh，避免和 dsh-purge 插件自身数据混在一起）。
   # 镜像必须运行时可写，故不能做成只读 store derivation。
-  # 量级代价（实测）：extracted 树 1.3G，镜像 = 整树 cp 1.3G + asar 解包出 resources/app
-  # （app.asar 单独 270M），合计约 1.9G。store 换 hash 时会 rm -rf + 全量重拷 + 解包，
-  # 首次启动有明显延迟，state 分区需预留约 2G。这是运行时可写的必然代价。
+  # 量级代价（2.0.25 实测）：extracted 树 1.39G，镜像 = 整树 cp 1.39G + asar 解包出
+  # resources/app（app.asar 单独 358M，解出 0.78G），合计约 2.2G。store 换 hash 时会
+  # rm -rf + 全量重拷 + 解包，首次启动有明显延迟，state 分区需预留约 2.5G。
   mirrorRoot = "$HOME/.local/state/dsh-desktop-mirror";
   mirrorExe = "${mirrorRoot}/${exeName}";
 
@@ -216,6 +216,10 @@ in
       terminal = false;
       type = "Application";
       icon = exeName;
+      # 2.0.25 起上游 .desktop 声明 x-scheme-handler/dsh（asar 内同步新增
+      # setAsDefaultProtocolClient）；本入口同名覆盖了唯一那份，不补这行 dsh:// 深链无人接。
+      # HM 选项名是 mimeType（单数），内部映射到 makeDesktopItem 的 mimeTypes。
+      mimeType = [ "x-scheme-handler/dsh" ];
       categories = [ "Development" ];
       comment = "DSH Desktop (可写镜像，支持 dsh-purge 注入)";
       # HM desktopEntries 无 startupWMClass 选项；StartupWMClass 属自定义键，经 settings 透传

@@ -16,11 +16,11 @@
 }:
 let
   pname = "photocraft";
-  version = "0.24.4";
+  version = "0.24.6";
 
   src = fetchurl {
     url = "https://github.com/storytold/photocraft/releases/download/v${version}/photocraft-${version}-linux-x86_64.AppImage";
-    hash = "sha256-8O4VzeTKO5iCR30mtudEWQXugw6/ceLWqY9SamdKLCc=";
+    hash = "sha256-mXFV5sDu7IS5ABH10uQJQU1zC55i3BeyA/+xjty4mfo=";
   };
 
   appimageContents = appimageTools.extract {
