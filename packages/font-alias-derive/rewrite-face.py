@@ -46,18 +46,62 @@ SINGLE_SUFFIXES = (".ttf", ".otf")
 ALL_SUFFIXES = COLLECTION_SUFFIXES + SINGLE_SUFFIXES
 
 
-def read_family(font: TTFont) -> str | None:
-    """取 Windows 英文语言槽（3,1,0x409）的家族名。
+def _is_unicode(record) -> bool:
+    """fontdb 认作 Unicode 的 name 记录：Unicode 平台，或 Windows 的 symbol / BMP 编码。"""
+    return record.platformID == 0 or (
+        record.platformID == 3 and record.platEncID in (0, 1)
+    )
 
-    这是 fontdb 实际读的记录；其余语言槽即使写了别的名字也不影响它的索引，
-    所以判定「目标家族是否已被占用」只看这一条。
+
+def _is_mac_roman(record) -> bool:
+    return record.platformID == 1 and record.platEncID == 0
+
+
+def _decode(record) -> str | None:
+    """按 fontdb 的口径解码：Unicode 记录走 UTF-16BE，MacRoman 记录走 mac_roman。
+
+    fontdb 把解不出来的记录直接丢出索引，这里同样跳过，不让它把脚本打挂。
     """
-    if font.get("name") is None:
+    encoding = "utf-16-be" if _is_unicode(record) else "mac_roman"
+    try:
+        return record.string.decode(encoding)
+    except UnicodeDecodeError:
         return None
-    for record in font["name"].names:
-        if record.nameID == 1 and record.platformID == 3 and record.langID == 0x409:
-            return record.toUnicode()
-    return None
+
+
+def read_families(font: TTFont) -> list[str]:
+    """按 fontdb 的 parse_names 规则，返回这个 face 会被索引成的全部家族名。
+
+    fontdb 先取 nameID 16（typographic family），一条都没有才回退 nameID 1；该 nameID 的
+    全部 Unicode 记录都进索引（不只英文槽），其中没有英文时再补第一条 MacRoman。源定位与
+    「目标家族是否已被占用」都按这个口径判定，否则在 nameID 16 与 1 不一致的字体上会漏判。
+    """
+    table = font.get("name")
+    if table is None:
+        return []
+    for name_id in (16, 1):
+        families: list[str] = []
+        has_english = False
+        for record in table.names:
+            if record.nameID != name_id or not _is_unicode(record):
+                continue
+            text = _decode(record)
+            if text is None:
+                continue
+            families.append(text)
+            if record.platformID == 3 and record.langID == 0x409:
+                has_english = True
+        if not has_english:
+            for record in table.names:
+                if record.nameID != name_id or not _is_mac_roman(record):
+                    continue
+                text = _decode(record)
+                if text is not None:
+                    families.append(text)
+                    break
+        if families:
+            return families
+    return []
 
 
 def open_faces(path: str) -> list[TTFont]:
@@ -76,15 +120,19 @@ def open_faces(path: str) -> list[TTFont]:
 def load_face(path: str, family: str) -> tuple[TTFont, list[TTFont]]:
     """在 open_faces 的结果里按 family 找 face。
 
-    不写死下标：上游重排 OTC 成员顺序时会在这里响亮失败，而不是静默改错目标。
+    不写死下标：上游重排 OTC 成员顺序时会在这里响亮失败，而不是静默改错目标。多个 face
+    都声明同一个家族时同样报错——typographic family 常被同族多个字重共用，挑第一个等于
+    静默选错字形。
     返回 (目标 face, 同容器内的全部 face)，后者用于检测目标家族名是否已被占用。
     """
     faces = open_faces(path)
-    for face in faces:
-        if read_family(face) == family:
-            return face, faces
-    available = [read_family(f) for f in faces]
-    sys.exit(f"{path}: 找不到家族 {family!r}，该文件内有：{available}")
+    matches = [face for face in faces if family in read_families(face)]
+    if len(matches) > 1:
+        sys.exit(f"{path}: 家族 {family!r} 在该文件的多个 face 里都成立，无法确定源")
+    if not matches:
+        available = [read_families(face) for face in faces]
+        sys.exit(f"{path}: 找不到家族 {family!r}，该文件内有：{available}")
+    return matches[0], faces
 
 
 def find_source(directory: str, family: str) -> str:
@@ -103,7 +151,7 @@ def find_source(directory: str, family: str) -> str:
         except FONT_READ_ERRORS:
             # 损坏或非字体文件：扫描阶段跳过即可，真正用到时 load_face 会响亮报错
             continue
-        if any(read_family(face) == family for face in faces):
+        if any(family in read_families(face) for face in faces):
             hits.append(str(path))
 
     if not hits:
@@ -215,7 +263,7 @@ def main() -> int:
     # 目标家族名若已被集合内另一个 face 占用，改名会造出重名家族，应用取哪个取决于
     # 扫描顺序——这种情况应当响亮失败，让人去检查是不是挑错了源
     for other in siblings:
-        if other is not font and read_family(other) == args.new_family:
+        if other is not font and args.new_family in read_families(other):
             sys.exit(f"目标家族 {args.new_family!r} 已被 {src} 里的另一个 face 占用")
 
     rewrite(font, args.old_family, args.new_family)

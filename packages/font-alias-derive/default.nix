@@ -41,8 +41,20 @@
   aliases,
 }:
 
+let
+  # 去空格做文件名：同一源派生多个别名时，含空格的家族名不会互相撞名。
+  # 扩展名固定 .otf：fontconfig/fontdb 按内容识别格式，扩展名只影响观感，
+  # 而当前派生的都是 CFF 轮廓字体，.otf 名副其实。
+  outNames = lib.mapAttrs (newFamily: _: lib.replaceStrings [ " " ] [ "" ] newFamily) aliases;
+  outNameList = lib.attrValues outNames;
+in
 assert lib.assertMsg (aliases != { }) "font-alias-derive: aliases 不能为空";
 assert lib.assertMsg (aliases != null) "font-alias-derive: aliases 必须是 attrset（新家族名 → 原家族名）";
+# 去空格不保证唯一：只差空格位置的两个别名会得到同一个文件名，两条命令写同一个文件，
+# 后一条静默覆写前一条，构建照常成功却少一个家族名，故在求值期就拦下。
+assert lib.assertMsg (
+  lib.length (lib.unique outNameList) == lib.length outNameList
+) "font-alias-derive: 去空格后的输出文件名重复，多个别名会互相覆盖：${lib.concatStringsSep "、" outNameList}";
 
 stdenvNoCC.mkDerivation {
   pname = "font-alias-derive";
@@ -62,20 +74,20 @@ stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
 
-    mkdir -p $out/share/fonts/truetype/font-alias-derive
+    mkdir -p "$out/share/fonts/truetype/font-alias-derive"
 
     ${lib.concatLines (
       lib.mapAttrsToList (
         newFamily: oldFamily:
         let
-          # 去空格做文件名，同一源派生多个别名才不会互相覆盖。
-          # 扩展名固定 .otf：fontconfig/fontdb 按内容识别格式，扩展名只影响观感，
-          # 而当前派生的都是 CFF 轮廓字体，.otf 名副其实。
-          outName = lib.replaceStrings [ " " ] [ "" ] newFamily;
+          # 目录部分要展开 $out，文件名部分走 escapeShellArg：家族名里的 $ 与反引号
+          # 在双引号里仍会被 shell 解释。
+          outFile =
+            "$out/share/fonts/truetype/font-alias-derive/" + lib.escapeShellArg "${outNames.${newFamily}}.otf";
         in
         ''
           python3 ${./rewrite-face.py} \
-            $out/share/fonts/truetype/font-alias-derive/${outName}.otf \
+            ${outFile} \
             --search-dir ${src} \
             --from ${lib.escapeShellArg oldFamily} \
             --to ${lib.escapeShellArg newFamily}

@@ -22,7 +22,10 @@ let
     }
   ];
 
-  fontAlias = pkgs.callPackage ../../../packages/font-alias-derive { };
+  # 派生器走 overlay：packages/ 下每个目录都由 overlays/default.nix callPackage 注入，
+  # 补参只在 overlay 的 packageArgs 一处生效；按路径自己 callPackage 会多出一条不看
+  # packageArgs 的接线，补参后两份会静默分叉。
+  fontAlias = pkgs.font-alias-derive;
 in
 {
   fonts = {
