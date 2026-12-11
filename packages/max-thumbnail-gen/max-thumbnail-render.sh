@@ -40,28 +40,35 @@ case "${1:-}" in
 
     # 先提取到 %o 同目录的临时文件再原子 mv：%o 是 KIO 预建的临时文件（QTemporaryFile，0600），
     # 本进程退出后 KIO 同进程用 QImage 读它，故 mv 覆盖该路径安全，半成品不会漏给文件管理器。
-    # 失败（无内嵌图/坏文件）非零退出：KIO 不缓存、下次重试，日志留 state 目录供诊断。
+    # 失败（无内嵌图/坏文件）非零退出：KIO 不缓存、下次重试。
+    # 诊断日志尽力而为：state 目录或日志文件建不出来（不可写、磁盘满、XDG_STATE_HOME 配错）就不留
+    # 日志、提取照常执行——与"删日志失败不该把已写好的缩略图折叠成失败"同一取舍，诊断设施不该挡住交付。
+    # 日志名带 mktemp 的随机后缀：同一秒内的多次调用（KIO 可并行多个实例）各写各的，不会互相截断，
+    # 也不会被同秒的成功运行删掉。
     state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/max-thumbnail-gen"
-    mkdir -p -- "$state_dir" || die "无法创建状态目录: $state_dir"
+    log=""
+    if mkdir -p -- "$state_dir"; then
+      log="$(mktemp --suffix=.log "$state_dir/render-$(date +%Y%m%d-%H%M%S)-XXXXXXXX")" || log=""
+    fi
     tmp="$(mktemp --suffix=.png "$(dirname -- "$dst")/.render-XXXXXX")" || die "无法创建临时文件"
     # KIO 5s 超时会 kill 本进程；trap 保证残留的 .render-*.png 被清掉（成功交付后 mv 已让它消失）
     trap 'rm -f -- "$tmp"' EXIT
-    log="$state_dir/render-$(date +%Y%m%d-%H%M%S).log"
-    if python3 "$repo/extract.py" "$src" "$tmp" >"$log" 2>&1 && [ -s "$tmp" ]; then
+    if python3 "$repo/extract.py" "$src" "$tmp" >"${log:-/dev/null}" 2>&1 && [ -s "$tmp" ]; then
       # 交付（mv）与清理（删日志）分开：删日志失败不该把已写好的缩略图折叠成失败——KIO 见非零退出码
       # 就不缓存、下次重渲，还会把归因指到"提取失败"。成功不留日志：KIO 每次预览都写，日志只为诊断。
-      mv -f -- "$tmp" "$dst" || { rm -f -- "$tmp"; die "写入输出失败（日志 $log）: $dst"; }
-      rm -f -- "$log" || true
+      mv -f -- "$tmp" "$dst" || { rm -f -- "$tmp"; die "写入输出失败（${log:-无日志}）: $dst"; }
+      [ -n "$log" ] && { rm -f -- "$log" || true; }
       exit 0
     fi
     rm -f -- "$tmp"
-    # 失败日志只保留最近 20 个：KIO 对坏文件每次预览都会重试，不清理会无限增长
+    # 失败日志只保留最近 20 个：KIO 对坏文件每次预览都会重试，不清理会无限增长；
+    # 本次日志不参与轮转，否则归因会指向被自己删掉的文件
     logs=("$state_dir"/render-*.log)
     if (( ${#logs[@]} > 20 )); then
       printf '%s\n' "${logs[@]}" | sort | head -n "$(( ${#logs[@]} - 20 ))" \
-        | while IFS= read -r old; do rm -f -- "$old"; done
+        | while IFS= read -r old; do [ "$old" = "$log" ] || rm -f -- "$old"; done
     fi
-    echo "提取失败（日志 $log）: $src" >&2
+    echo "提取失败（${log:-无日志}）: $src" >&2
     exit 1
     ;;
   *)
