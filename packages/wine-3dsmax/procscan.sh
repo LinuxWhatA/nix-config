@@ -212,6 +212,18 @@ procscan_reap_launchers() {
   # 还赖着的（卡在不可中断 IO 之类）强杀；僵尸不算，父进程会自己回收。
   for p in "${alive[@]}"; do kill -KILL "$p" 2>/dev/null || true; done
 
+  # SIGKILL 是异步的：kill 返回时内核还没把进程收掉，stat 仍非 Z。直接进校验段会把刚杀掉的
+  # 进程误报成"收不掉"，故与上面同样轮询到落定（最多 1s）再下结论。
+  for _ in {1..10}; do
+    alive=()
+    for p in "${pids[@]}"; do
+      s=$(procscan_stat_field "$p" 0) || continue
+      [[ -n $s && $s != Z ]] && alive+=("$p")
+    done
+    (( ${#alive[@]} )) || break
+    sleep 0.1
+  done
+
   # "结束了"要验，不能拿"试过"充数：KILL 可能 EPERM、进程可能正好变成僵尸。
   for p in "${pids[@]}"; do
     if s=$(procscan_stat_field "$p" 0) && [[ $s != Z ]]; then

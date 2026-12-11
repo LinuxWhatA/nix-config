@@ -14,6 +14,17 @@ source "$here/env.sh"
 source "$here/procscan.sh"
 
 improve=${1:-0}; offers=${2:-0}
+# Python 侧只按字面 '1' 判真，误输入会被静默当成"关"并落盘，故非法取值在这里就响亮失败。
+# ${1+"$1"} 区分"没传"与"传了空串"：没传走上面的默认值，传了空串同样算非法取值。
+for v in ${1+"$1"} ${2+"$2"}; do
+  case $v in
+    0 | 1) ;;
+    *)
+      echo "用法: wine-3dsmax set-privacy-consent [0|1] [0|1]（默认全关）" >&2
+      exit 2
+      ;;
+  esac
+done
 
 # prefix 缺失时 wine 会顺手建一个空 prefix，这里宁可响亮失败。
 [ -f "$WINEPREFIX/system.reg" ] || {
@@ -49,7 +60,7 @@ for f in os.listdir(d) if os.path.isdir(d) else []:
 PY
 
 python3 -I - "$WINEPREFIX/drive_c/users/$USER/AppData/Local/Autodesk/3dsMax/2026 - 64bit" <<'PY'
-import glob, os, sys
+import glob, os, re, sys
 
 base = sys.argv[1]
 SECTION, KEY, VALUE = 'WelcomeScreen', 'ShowAtStartupExt', '0'
@@ -67,32 +78,59 @@ def dump(text, enc, bom):
         return text.encode('latin-1')
     return bom + text.encode(enc)
 
+# 拆成 [内容, 行尾]：行尾原样留着（末行可能没有行尾），重建时逐行原样拼回，于是除目标行
+# 以外的字节一个都不动——3ds Max 的 INI 一旦换行被写坏会被整份丢弃，不能整份重排。
+def split_lines(text):
+    parts = re.split(r'(\r\n|\n)', text)
+    lines = [[parts[i], parts[i + 1]] for i in range(0, len(parts) - 1, 2)]
+    if parts[-1]:
+        lines.append([parts[-1], ''])
+    return lines
+
+def join_lines(lines):
+    return ''.join(c + t for c, t in lines)
+
+# 新增行要挑一个行尾：取文件里出现最多的那个，一个行尾都没有时按 Windows 惯例取 CRLF。
+def dominant_term(lines):
+    counts = {}
+    for _, t in lines:
+        if t:
+            counts[t] = counts.get(t, 0) + 1
+    return max(counts, key=counts.get) if counts else '\r\n'
+
 def patch(text):
-    nl = '\r\n' if '\r\n' in text else '\n'
-    ends = text.endswith('\n')
-    chunks = text.split('\n')
-    if ends and chunks and chunks[-1] == '':
-        chunks.pop()
-    lines = [c[:-1] if c.endswith('\r') else c for c in chunks]
+    """返回改写后的文本；目标行已是目标值时返回 None（不必写回）。"""
+    lines = split_lines(text)
+    want = f'{KEY}={VALUE}'
     sec = None
-    for i, l in enumerate(lines):
-        s = l.strip()
+    for i, (content, _) in enumerate(lines):
+        s = content.strip()
         if s.startswith('[') and s.endswith(']'):
             if s[1:-1].lower() == SECTION.lower():
                 sec = i
             elif sec is not None:
                 break  # 目标段已结束，key 只会出现在本段内，后面不用再看
             continue
-        if sec is not None and '=' in l and l.split('=', 1)[0].strip().lower() == KEY.lower():
-            lines[i] = f'{KEY}={VALUE}'
-            out = nl.join(lines)
-            return out + (nl if ends else '')
+        if sec is not None and '=' in content and content.split('=', 1)[0].strip().lower() == KEY.lower():
+            if content.strip() == want:
+                return None
+            lines[i][0] = want
+            return join_lines(lines)
+    term = dominant_term(lines)
     if sec is None:
-        lines.extend([f'[{SECTION}]', f'{KEY}={VALUE}'])
+        if lines and not lines[-1][1]:
+            lines[-1][1] = term  # 末行原本没有行尾，先补一个才能接上新段
+            lines.append([f'[{SECTION}]', term])
+            lines.append([want, ''])  # 保持"文件不以换行结尾"
+        else:
+            lines.append([f'[{SECTION}]', term])
+            lines.append([want, term])
+    elif lines[sec][1]:
+        lines.insert(sec + 1, [want, lines[sec][1]])  # 沿用段头的行尾
     else:
-        lines.insert(sec + 1, f'{KEY}={VALUE}')
-    out = nl.join(lines)
-    return out + (nl if ends else '')
+        lines[sec][1] = term  # 段头是末行且没有行尾：给它补一个，新行成为无行尾的末行
+        lines.append([want, ''])
+    return join_lines(lines)
 
 inis = sorted(glob.glob(os.path.join(base, '*', '3dsMax.ini')))
 if not inis:
@@ -104,7 +142,7 @@ for ini in inis:
     raw = open(ini, 'rb').read()
     text, enc, bom = load(raw)
     new = patch(text)
-    if new == text:
+    if new is None:
         print(f'已是 {KEY}={VALUE}：{ini}')
         continue
     open(ini, 'wb').write(dump(new, enc, bom))
