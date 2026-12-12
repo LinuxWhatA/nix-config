@@ -26,6 +26,9 @@ in
       # Harden
       PasswordAuthentication = false;
       PermitRootLogin = "no";
+      # keyboard-interactive 走 PAM：nixpkgs 在 PasswordAuthentication = false 时已关掉
+      # sshd 的 unixAuth，此处是纵深防御——日后改回密码认证或加 PAM 规则时不会静默开口子
+      KbdInteractiveAuthentication = false;
 
       # 自动移除过期 socket
       StreamLocalBindUnlink = "yes";

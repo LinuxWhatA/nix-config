@@ -11,6 +11,14 @@
   nix = {
     channel.enable = false;
 
+    # 只靠手动 nh clean 时，store 会一直涨到人想起来清理为止；口径与 home/cli/nh.nix 的
+    # --keep-since 14d 保持一致，避免自动与手动两条清理策略各删各的。
+    gc = {
+      automatic = true;
+      dates = "weekly";
+      options = "--delete-older-than 14d";
+    };
+
     settings = {
       trusted-users = [
         "root"

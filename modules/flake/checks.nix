@@ -92,12 +92,13 @@ let
       {
         # base/openssh 的 hardening 是统一交付：被整段删掉时无任何报错，sshd 只会静默回退到
         # 上游默认（PermitRootLogin=prohibit-password、密码登录敞开），故留此断言
-        n = "${name}: sshd 若开则拒 root 与密码登录";
+        n = "${name}: sshd 若开则拒 root 与密码登录（含 keyboard-interactive）";
         ok =
           !sshdOn
           || (
             c.services.openssh.settings.PermitRootLogin == "no"
             && c.services.openssh.settings.PasswordAuthentication == false
+            && c.services.openssh.settings.KbdInteractiveAuthentication == false
           );
       }
       {
