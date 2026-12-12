@@ -1,7 +1,8 @@
-# 3ds Max 面板空白：QtWebEngine 的 renderer 在 Wine 下起不来
+# 3ds Max 面板空白：QtWebEngine 的 VirtualProtect 检查在 Wine 下触发 INT3（已用 NOP 绕过）
 
-> 对象：3ds Max 2026（`~/.wine-3dsmax`，补丁版 Wine 11.0）。症状是欢迎页/资产浏览器这类
+> 对象：3ds Max 2026（`~/.wine-3dsmax`，补丁版 Wine 12.0）。症状是欢迎页/资产浏览器这类
 > HTML 面板全黑或全白，宿主窗口自身（viewport、Scene Explorer、菜单）正常。
+> **现状：把 prefix 里 `Qt6WebEngineCore.dll` 的那条 INT3 改成 NOP 后面板正常**（见"解决办法"）。
 
 ## 结论
 
@@ -11,16 +12,18 @@
 2. **renderer 一启动就死**：`wine: Unhandled exception 0x80000003`（Chromium 的 CHECK 断点），
    崩溃前最后两条是 `EtwEventSetInformation ... stub` 与 `GetProcessMitigationPolicy ... stub`。
    用 `WINEDEBUG=+process` 把崩溃线程号对到进程创建记录，死的是 `--type=renderer`。
+   断点所在处是 `VirtualProtect` 之后"旧保护属性必须是 PAGE_READWRITE"的检查（见外部佐证）。
 3. **换参数救不回来**。下面四组都试过，renderer 照样死；`--single-process` 只是把 renderer
    合进 Max，故障直接带走整个应用（真实会话里 `exit 255`，即"闪退"）。
-4. 即使 renderer 活了，第二层还挡着：DXVK 下 `createImageResource: Failed to open shared NT
-   handle`，wined3d 下 `Unable to create shared handle for DXGIResource 80004001`（E_NOTIMPL）。
-   跨进程共享纹理这条链在 Wine 里没通。
+4. 当初据 `--single-process`（把 renderer 合进 Max）下的现象推断"renderer 活了还有第二层跨进程
+   共享纹理挡着"（DXVK `createImageResource: Failed to open shared NT handle`、wined3d
+   `Unable to create shared handle for DXGIResource 80004001`）。NOP 绕过之后面板正常显示，说明
+   那一层是 `--single-process` 特有的，不是独立障碍。
 5. 另外两条也排除了：DXVK 版本（prefix 里实际是 3.1.1，换回仓库钉的 2.7.1 后照样崩）与
    `GetProcessMitigationPolicy` 置零补丁（照崩，已撤销）。
 
-综上：**这条路线在当前 Wine 上走不通**，不是缺一个环境变量。要吃这些面板，实际可选的只有
-Windows VM + GPU 直通（或直接在 Windows 上用），或不用这些面板继续用 Max 的其余功能。
+综上：根因是 Wine 的 `VirtualProtect` 旧保护返回值与 Chromium 的预期不符、触发 INT3；不是缺环境
+变量，也不是 Wine 版本问题（升到 12.0 同样崩）。把那条 INT3 改成 NOP 即可（见"解决办法"）。
 
 ## 对照记录
 
@@ -53,6 +56,38 @@ Endfield 的 Wine 项目有一份同类记录：
 沙箱、GPU、single-process 之后，用插桩证明 **没有任何 Wine 系统调用失败**，结论同样是
 "Chromium renderer 在 Wine 下的不兼容，未解决"。这和我们看到的形态一致：断点发生在
 Chromium 自己的初始化路径里，不在某个失败的 Wine 调用上。
+
+Autodesk Fusion 360 on Wine 是同一类问题，社区定位到 `Qt6WebEngineCore.dll` 里 V8/Chromium 调
+`VirtualProtect` 后检查"旧保护属性"：Wine 返回 `0x08`（PAGE_WRITECOPY）而不是预期的 `0x04`
+（PAGE_READWRITE），检查失败就执行 INT3；绕过办法是把该处 `0xcc` 改成 `0x90`
+（[cryinkfly 的 issue 评论](https://github.com/cryinkfly/Autodesk-Fusion-360-for-Linux/issues/418#issuecomment-2140426917)、
+[分析文章](https://blog.atomgit.com/3371db54c22bca340bacc0777b5ce584.html)）。本机字节级核对一致：
+崩溃点 `Qt6WebEngineCore.dll+03cd2c21`（prefix 里该 DLL 的文件偏移 `0x3cd2021`）前两条指令是
+`cmp dword [rsp+0x40], 4` 与 `je +1`，紧接着就是崩在这里的 `int3`。Autodesk 自己对 3ds Max 欢迎屏
+空白的建议是 `QT_OPENGL=angle`、关欢迎屏或启动加 `-q`
+（[官方文章](https://www.autodesk.com.cn/support/technical/article/caas/sfdcarticles/sfdcarticles/CHS/Welcome-screen-is-black-and-can-t-be-closed-in-3ds-Max.html)），
+前者在 Wine 下实测无效。
+
+## Qt 渲染后端：opengl 是必需的（12.0 实测）
+
+打 NOP 之前（真实会话、DXVK），三次运行断点都在同一处 `Qt6WebEngineCore.dll+03cd2c21`：
+
+| 环境变量 | `0x80000003` | 面板窗口 |
+| --- | --- | --- |
+| 无 | 1 | 关不掉 |
+| `QT_OPENGL=angle` | 2 | 关不掉（该次日志末尾全是 `signal (22)`，进程被 SIGTTOU 停住，结论待复测） |
+| `QSG_RHI_BACKEND=opengl` | 3 | 可关闭 |
+
+打 NOP 之后：
+
+| 渲染后端 | `0x80000003` | 其它异常 | 面板 |
+| --- | --- | --- | --- |
+| `QSG_RHI_BACKEND=opengl` | 0 | 无 | 正常（实机确认） |
+| 默认（D3D11 RHI） | 0 | `Qt6WebEngineCore.dll+002173bd` 访问违例 | 不行（实机确认） |
+
+两者配套：NOP 让 renderer 过了断点，但默认的 D3D11 RHI 路径紧接着撞访问违例。本仓把
+`QSG_RHI_BACKEND=opengl` 设为默认（`packages/wine-3dsmax` 的 env.sh 与 wine 包装，外部环境变量
+可覆盖）。
 
 ## 怎么判读一次运行
 
@@ -96,8 +131,40 @@ grep -n 'welcomescreen\|damassets' "$L"        # 有 URL 才说明导航发出�
   （`WINEDLLOVERRIDES="d3d11=b;dxgi=b;d3d10core=b"`）；那样 GPU 路径与真实会话不同，
   renderer 崩溃这一层不受影响，但共享纹理那一层不能据此下结论。
 
-## 还剩的技术路线
+## 解决办法
 
-1. 把 Wine 基线从 11.0 升到 11.2x 再重放 `3dsmax-wine` 的 74 个补丁，看 renderer 是否还死
-   （11.23 合入了跨进程 OpenGL 呈现，但那在 GL/CEF 路径上，未必覆盖这里的启动期断点）。
-2. Windows VM + GPU 直通（libvirt + Looking Glass），Max 原样跑。
+把 prefix 里 `Qt6WebEngineCore.dll`（3ds Max 安装目录）那条 INT3 改成 NOP，用包里的子命令：
+
+```bash
+wine-3dsmax patch-qtwebengine                  # 自动定位、备份、改 NOP；已打过则跳过
+wine-3dsmax patch-qtwebengine --rva 03cd2c21   # 有多处候选时按崩溃日志里的 RVA 指定
+```
+
+它按 `call [rip+…] / test eax,eax / jne +1 / int3 / cmp dword [rsp+0x40],4 / je +1 / int3` 这条
+指令形状在可执行节里定位，3ds Max 换了 Qt 版本、偏移变了也能找到；找不到或有多处候选时响亮失败。
+手工等价步骤（偏移 `0x3cd2021`）：
+
+```bash
+DLL="$HOME/.wine-3dsmax/drive_c/Program Files/Autodesk/3ds Max 2026/Qt6WebEngineCore.dll"
+cp -a "$DLL" "$DLL.bak-nop-$(date +%Y%m%d-%H%M%S)"
+printf '\220' | dd of="$DLL" bs=1 seek=$((0x3cd2021)) conv=notrunc
+```
+
+实测（12.0 + 包内默认的 opengl 后端）：`0x80000003` 从 3 次降到 0 次、不再有任何未处理异常；面板
+显示由实机确认正常。它与 opengl 后端配套，缺一不可（见上一节）。这是改 prefix 里的二进制、不在
+nix 配置里：3ds Max 更新或重装后要重跑一次子命令。
+
+## 试过但无效的路
+
+1. 升基线：已换到 Wine 12.0（`packages/wine-3dsmax` 自己取源码，补丁按 12.0 重放），复测与 11.0
+   完全一致——`0x80000003` 仍是 1 次、断点仍在 `Qt6WebEngineCore.dll+03cd2c21`，
+   `welcomescreen` / `damassets` 一个 URL 都没发，err 通道统计（ole 486 / imagelist 14 /
+   secur32 10 / sync 1）也相同。
+2. 换 Qt 渲染后端：`QT_OPENGL=angle` 无效；默认的 D3D11 RHI 即使打了 NOP 也会在
+   `Qt6WebEngineCore.dll+002173bd` 撞访问违例，必须配 `QSG_RHI_BACKEND=opengl`。
+3. wine 侧修 `VirtualProtect` 旧保护上报：在 `set_protection()` 里对 image 视图保留显式请求的
+   `PAGE_READWRITE`（只改上报值）。最小程序 A/B 验证符合预期（RW 后 `Protect=0x4`、设回 RO 时
+   `old=0x4`），3ds Max 里"先显式 RW 再设回 RO"那一处不再崩；但它接着撞第二种情形——页面从未被
+   显式设成 RW（映射态 WRITECOPY），Chromium 仍期望 `old == PAGE_READWRITE`。要修这一处得改映射期
+   上报（image 可写节报 `PAGE_READWRITE`），影响面大且需要真 Windows 佐证，未做；补丁已回退。
+4. 不想改 DLL 的话：Windows VM + GPU 直通（libvirt + Looking Glass），Max 原样跑。

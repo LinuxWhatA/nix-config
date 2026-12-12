@@ -50,6 +50,8 @@ usage() {
   set-privacy-consent [0|1] [0|1]  记录隐私选项并关闭欢迎页/启动扩展屏（ShowAtStartupExt=0）
   install-url-handler              单独注册 URL 回调
   adsk-url-handler <url>           浏览器回调转发
+  patch-qtwebengine [--rva <hex>]  把 Qt6WebEngineCore.dll 里那条 VirtualProtect 旧保护检查的
+                                   INT3 改成 NOP（先备份，已打过则跳过）
   --help                           显示本帮助
 
   MAXSRC 默认 ~/3dsmax-setup，WINEPREFIX 默认 ~/.wine-3dsmax；
@@ -107,6 +109,10 @@ case "${1:-}" in
     # 非 0 码（它已经在这之前 exit 了）。所以放在 wineserver 判定之后单独退。
     ((reap_status == 0)) || exit "$reap_status"
     exit 0
+    ;;
+  patch-qtwebengine)
+    shift
+    exec "$MAX_REPO/scripts/patch-qtwebengine.py" "$@"
     ;;
   *)
     for stage in "${stages[@]}"; do

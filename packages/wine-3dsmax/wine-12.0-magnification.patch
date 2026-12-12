@@ -1,0 +1,24 @@
+--- a/dlls/magnification/magnification.spec
++++ b/dlls/magnification/magnification.spec
+@@ -2,7 +2,7 @@
+ @ stub MagSetLensUseBitmapSmoothing
+ @ stub MagGetColorEffect
+ @ stub MagGetFullscreenColorEffect
+-@ stub MagGetFullscreenTransform
++@ stdcall MagGetFullscreenTransform(ptr ptr ptr)
+ @ stub MagGetImageScalingCallback
+ @ stub MagGetInputTransform
+ @ stub MagGetWindowFilterList
+--- a/dlls/magnification/main.c
++++ b/dlls/magnification/main.c
+@@ -33,3 +33,10 @@
+     SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+     return FALSE;
+ }
++
++BOOL WINAPI MagGetFullscreenTransform( float *mag_level, int *x_offset, int *y_offset )
++{
++    FIXME( "stub!\n" );
++    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
++    return FALSE;
++}

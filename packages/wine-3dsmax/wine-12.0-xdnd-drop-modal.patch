@@ -1,6 +1,6 @@
 --- a/dlls/winex11.drv/event.c
 +++ b/dlls/winex11.drv/event.c
-@@ -1672,10 +1672,17 @@
+@@ -1553,10 +1553,17 @@
  
  static void handle_xdnd_drop_event( HWND hwnd, XClientMessageEvent *event )
  {

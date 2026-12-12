@@ -1,8 +1,6 @@
-diff --git a/dlls/user32/menu.c b/dlls/user32/menu.c
-index 00031f4..48710df 100644
 --- a/dlls/user32/menu.c
 +++ b/dlls/user32/menu.c
-@@ -183,6 +183,112 @@ BOOL WINAPI TrackPopupMenu( HMENU hMenu, UINT wFlags, INT x, INT y,
+@@ -183,6 +183,112 @@
      return NtUserTrackPopupMenuEx( hMenu, wFlags, x, y, hWnd, NULL );
  }
  
@@ -115,8 +113,6 @@ index 00031f4..48710df 100644
  /***********************************************************************
   *           PopupMenuWndProcA
   */
-diff --git a/dlls/user32/user32.spec b/dlls/user32/user32.spec
-index 0645792..801a11f 100644
 --- a/dlls/user32/user32.spec
 +++ b/dlls/user32/user32.spec
 @@ -244,7 +244,7 @@
@@ -128,11 +124,9 @@ index 0645792..801a11f 100644
  @ stdcall CallMsgFilter(ptr long) NtUserCallMsgFilter
  @ stdcall CallMsgFilterA(ptr long) NtUserCallMsgFilter
  @ stdcall CallMsgFilterW(ptr long) NtUserCallMsgFilter
-diff --git a/include/winuser.h b/include/winuser.h
-index b74bc3f..5df8828 100644
 --- a/include/winuser.h
 +++ b/include/winuser.h
-@@ -1652,6 +1652,7 @@ typedef struct tagACCEL
+@@ -1653,6 +1653,7 @@
  #define TPM_VERNEGANIMATION 0x2000
  #define TPM_NOANIMATION     0x4000
  #define TPM_LAYOUTRTL       0x8000
@@ -140,7 +134,7 @@ index b74bc3f..5df8828 100644
  
  typedef struct tagTPMPARAMS
  {
-@@ -3913,6 +3914,7 @@ WINUSERAPI LONG        WINAPI BroadcastSystemMessageExA(DWORD,LPDWORD,UINT,WPARA
+@@ -3916,6 +3917,7 @@
  WINUSERAPI LONG        WINAPI BroadcastSystemMessageExW(DWORD,LPDWORD,UINT,WPARAM,LPARAM,PBSMINFO);
  #define                       BroadcastSystemMessageEx WINELIB_NAME_AW(BroadcastSystemMessageEx)
  WINUSERAPI void        WINAPI CalcChildScroll(HWND, INT);

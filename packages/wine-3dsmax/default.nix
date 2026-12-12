@@ -34,59 +34,81 @@ let
   };
 
   # 上游在运行时把重编译模块盖到 Gentoo 的 /usr/lib/wine-vanilla-11.0 私有副本上；NixOS 没有这个
-  # 可写系统树，改为构建期把同一补丁序列打到 wine 11.0 源码，产物就是私有 wine 树。
-  # 补丁按 11.0 源码行号生成，版本漂移会被 patch 模糊匹配掩盖，故锁死版本让升级显式失败。
+  # 可写系统树，改为构建期把同一补丁序列打到 wine 源码，产物就是私有 wine 树。
+  # 11.0 之后的稳定分支没有点版本，要拿上游修复只能跟到 12.0；nixpkgs 的 stable 仍是 11.0、
+  # unstable 停在 11.21，故自己取源码、沿用 nixpkgs 的构建表达式。底座选 unstable 那份：它的补丁
+  # 列表只有 cert-path，stable 还带着只适用于 <11.1 的 add-dll-accept-device-paths，打到 12.0 会失败。
+  # 补丁按 12.0 源码生成，版本漂移会被 patch 模糊匹配掩盖，故版本与 hash 写死在这里，换版须同步重做。
+  wineVersion = "12.0-rc1";
   patchedWine =
     let
-      wine = wineWow64Packages.stable;
+      wine = wineWow64Packages.unstable.overrideAttrs (old: {
+        version = wineVersion;
+        src = fetchurl {
+          url = "https://dl.winehq.org/wine/source/12.0/wine-${wineVersion}.tar.xz";
+          hash = "sha256-Htlb0jNfbI1XYTK9t7jJjbOJCFz1bXGMqHWow7I4FQg=";
+        };
+      });
     in
-    assert lib.assertMsg (
-      wine.version == "11.0"
-    ) "3dsmax-wine 补丁仅适用于 wine 11.0，当前 ${wine.version}；升级 nixpkgs 后须同步更新 rev";
     wine.overrideAttrs (old: {
       postPatch = (old.postPatch or "") + ''
+        # 上游序列按 wine 11.0 生成，其中四个补丁不能原样打到 12.0：
+        # 0011（dcomp Makefile.in 同步）的内容已在上游，patch 遇到"已应用"的补丁会在 --batch 下
+        # 假定 -R 并返回成功，等于静默把上游改动改回去；
+        # 0071/0072（idl 更新）的内容也已在上游，按原样打会 hunk 失败（0071 是假定 -R 后失败，0072 是
+        # 正反向都匹配不上），在 || exit 1 下让构建响亮失败；
+        # 0070（保留 version.rc）会照常正向应用，但 12.0 上游已删掉 dlls/dcomp/version.rc，留着会让
+        # SOURCES 指向不存在的文件；
+        # 0074 的 server/window.c 上下文已被上游改写（可见性与透明性判断改成了 is_visible/is_transparent
+        # 辅助函数），改用本地按 12.0 重做的版本。
         for p in ${repo}/patches/wine-11.0/*.patch; do
+          case "$(basename "$p")" in
+            0011-* | 0070-* | 0071-* | 0072-* | 0074-*) continue ;;
+          esac
           patch -p1 --batch -i "$p" || exit 1
         done
-        # Wine ≤11.8 的 drag_drop_drop 把 OLE 被拒后的 WM_DROPFILES 回退发到顶层窗口
-        # 而非 WS_EX_ACCEPTFILES 子窗口，3ds Max 材质编辑器（预览球是 DragDropWindow）
-        # 因此永远收不到拖入文件；上游 11.9 修复（e0d2ddb4 / Wine-Bug #59425）。
-        # 行号按 11.0 源码生成，patch 模糊匹配容差可掩盖上游补丁引起的漂移。
-        patch -p1 --batch -i ${./wine-11.0-dropfiles-target.patch} || exit 1
+        # Nitrous 视口是 WS_EX_TRANSPARENT 子窗口、靠 DXVK 呈现，自身不用 GDI 画；上游的
+        # clip_pixel_format_children 直接跳过透明子窗口，父表面（初始为白）每次刷新都会把视口
+        # 最后一帧盖成白色——悬停、菜单、浮动面板掠过时闪白。透明窗口仍不遮挡兄弟窗口，但自己的
+        # 自定义像素格式客户区要照常从父表面里扣掉。
+        patch -p1 --batch -i ${./wine-12.0-clip-pixel-format.patch} || exit 1
         # 从 dolphin/thunar 拖 .max 到主窗口，3ds Max 会在 IDropTarget::Drop 里同步弹
         # "打开/合并"菜单；handle_xdnd_drop_event 是跑在 X 事件处理栈里的，current_event
         # 非空时 X11DRV_ProcessEvents 把 mask 清成 0，菜单的嵌套消息循环因此读不到任何
         # 鼠标/键盘事件——菜单画出来点不动、主线程空转，看起来就是"置顶死菜单"。
         # Windows 上 drop 由目标自己的消息循环送达，嵌套模态循环正常，故进应用前摘掉
-        # 事件上下文、回来再恢复。上游至今未修（wine master 仍是 mask = 0），本地携带；
-        # 上游若给了等价修法（见 wine-devel 2020-12 的 winex11 补丁），这条要删。
-        patch -p1 --batch -i ${./wine-11.0-xdnd-drop-modal.patch} || exit 1
-        # wine 11.0 的 dlls/magnification 只有 21 个导出、全是空桩（spec 里 20 个 @stub，
-        # MagUninitialize 也只是 FIXME+TRUE），而 wine 的未实现桩一被调用就 abort 整个进程。
+        # 事件上下文、回来再恢复。上游 12.0 仍未修，本地携带；上游若给了等价修法
+        # （见 wine-devel 2020-12 的 winex11 补丁），这条要删。
+        patch -p1 --batch -i ${./wine-12.0-xdnd-drop-modal.patch} || exit 1
+        # dlls/magnification 的 MagGetFullscreenTransform 在 12.0 仍是 @stub（MagInitialize 上游
+        # 已实现），而 wine 的未实现桩一被调用就 abort 整个进程。
         # 3ds Max 2026 点材质编辑器漫反射色块弹 Color Selector 就是这条路：core.dll 导入
         # MAGNIFICATION.dll（反汇编里 MagGetFullscreenTransform/MagUninitialize 各一处 call，
         # 配合 CreateDCW(L"DISPLAY") 按放大镜倍率修正取色坐标），实测首崩在 MagInitialize、
         # core.dll 却无它的直接 call 站点，触发方疑似随包 Chromium 的 WebRTC 桌面捕获
         # （webrtc::ScreenCapturerWinMagnifier / EyeDropper 控件）——无论谁调，未实现桩
-        # 都会让进程 exit 255 闪退。上游 11.6 才补 MagInitialize（MR10385），本机还额外需要
-        # MagGetFullscreenTransform，故一并补。返回 FALSE + ERROR_CALL_NOT_IMPLEMENTED
+        # 都会让进程 exit 255 闪退，故补上这个导出。返回 FALSE + ERROR_CALL_NOT_IMPLEMENTED
         # 而非假装成功：调用方据此走"没有放大镜/捕获不可用"的分支，不谎报能力。
-        patch -p1 --batch -i ${./wine-11.0-magnification.patch} || exit 1
+        patch -p1 --batch -i ${./wine-12.0-magnification.patch} || exit 1
         # 补完 magnification 之后，Color Selector 同一路径立刻撞上下一个空实现：user32 的
-        # CalculatePopupWindowPosition 在 11.0 里是注释掉的 " # @ stub "（连导出都没有），
+        # CalculatePopupWindowPosition 在 12.0 里仍是注释掉的 " # @ stub "（连导出都没有），
         # 应用一调就被 wine 绑到未实现桩、abort（实测日志：USER32.dll.CalculatePopupWindowPosition）。
         # 这是 Qt/WPS 等大量用于下拉框、菜单弹出定位的公开 API，wine 至今未实现；补丁取自
         # spark-wine 的 office365 系列（原作者 jiwangyihao，为 WPS 同款缺失所写），只保留
         # menu.c/spec/头文件三处、去掉其 tests 段；另为本地加的 ?: 与 || 优先级加了一对括号
         # （不改语义，纯消除歧义）。上游若自己实现，这条要删。
-        patch -p1 --batch -i ${./wine-11.0-calc-popup-position.patch} || exit 1
+        patch -p1 --batch -i ${./wine-12.0-calc-popup-position.patch} || exit 1
       '';
     });
 
-  # FIXME: 上游 Wine 11 下 QtWebEngine 面板空白/黑（根因见 docs/wine-3dsmax-qtwebengine.md），
-  # dcomp 每帧刷屏；
-  # 上游修好后删掉 err-dcomp 恢复完整错误输出；其余错误仍保留以便响亮失败。
+  # FIXME: err-dcomp 抑制是当初 QtWebEngine 面板起不来、dcomp 每帧刷屏时的产物（根因与现状见
+  # docs/wine-3dsmax-qtwebengine.md）；面板现在靠 prefix 里的 NOP 补丁 + opengl 后端，这条是否还
+  # 必需没有单独验证，先留着；确认不需要就删掉它恢复完整错误输出。
   defaultWineDebug = "-all,err+all,err-dcomp";
+
+  # 面板在默认的 D3D11 RHI 下会撞访问违例（Qt6WebEngineCore.dll+002173bd），opengl 后端下才正常，
+  # 故作默认并允许外部覆盖。
+  defaultQsgRhiBackend = "opengl";
 
   # why 见 buildPhase 里那条注释。
   mingwLib = "${pkgsCross.mingw-msvcrt-x86_64.windows.mcfgthreads}/lib";
@@ -131,6 +153,10 @@ stdenvNoCC.mkDerivation {
                      'export LOGS="''${XDG_STATE_HOME:-$HOME/.local/state}/wine-3dsmax/logs"' \
       --replace-fail 'export WINEDEBUG="''${WINEDEBUG:--all,err+all}"' \
                      'export WINEDEBUG="''${WINEDEBUG:-${defaultWineDebug}}"'
+    # 上游 env.sh 没有这一项，追加而不是替换，免得再多锚定一处上游原文
+    cat >> scripts/env.sh <<'EOF'
+    export QSG_RHI_BACKEND="''${QSG_RHI_BACKEND:-${defaultQsgRhiBackend}}"
+    EOF
     substituteInPlace scripts/install-identity-manager.sh \
       --replace-fail 'D="$REPO/downloads/idmgr-1.12.0.7"' \
                      'D="''${XDG_CACHE_HOME:-$HOME/.cache}/wine-3dsmax/idmgr-1.12.0.7"' \
@@ -168,7 +194,7 @@ stdenvNoCC.mkDerivation {
     grep -rl '3ds Max 2027\|2027-wine' scripts | xargs -r sed -i \
       -e 's|3ds Max 2027|3ds Max 2026|g' \
       -e 's|-2027-wine|-2026-wine|g'
-    # Wine 11 默认 prefix 即 Win10，DXVK 由 setup-runtimes 钉住 2.7.1 版本，所以这行直接删空。
+    # Wine 12 默认 prefix 即 Win10，DXVK 由 setup-runtimes 钉住 2.7.1 版本，所以这行直接删空。
     # 但 wineboot 那行保留，并且钉住 mscoree：正常流程里 setup-runtimes 已建好 prefix、这里短路，
     # 只有"先跑 setup-prefix"的误用才会走到——那时若没这个覆盖就会弹 Wine Mono 安装器并挂住。
     substituteInPlace scripts/setup-prefix.sh \
@@ -211,6 +237,8 @@ stdenvNoCC.mkDerivation {
     install -m755 ${./set-privacy-consent.sh} $out/share/wine-3dsmax/scripts/set-privacy-consent.sh
     # 被 source 的库（不执行）：按名字找 3dsmax.exe，cleanup/running 与 set-ui-language 共用。
     install -m644 ${./procscan.sh} $out/share/wine-3dsmax/scripts/procscan.sh
+    # shebang 留给 env：包装入口已把 python3 放进 PATH，不必把 python3 钉进闭包
+    install -m755 ${./patch-qtwebengine.py} $out/share/wine-3dsmax/scripts/patch-qtwebengine.py
     patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language,set-dpi,set-privacy-consent,setup-webview2}.sh
 
     install -m755 ${./wine-3dsmax.sh} $out/bin/wine-3dsmax
@@ -229,7 +257,8 @@ stdenvNoCC.mkDerivation {
       makeWrapper "$exe" "$out/bin/wine-3dsmax-$name" \
         --prefix PATH : "${patchedWine}/bin" \
         --run 'export WINEPREFIX="''${WINEPREFIX:-$HOME/.wine-3dsmax}"' \
-        --run 'export WINEDEBUG="''${WINEDEBUG:-${defaultWineDebug}}"'
+        --run 'export WINEDEBUG="''${WINEDEBUG:-${defaultWineDebug}}"' \
+        --run 'export QSG_RHI_BACKEND="''${QSG_RHI_BACKEND:-${defaultQsgRhiBackend}}"'
     done
     runHook postInstall
   '';
@@ -240,7 +269,7 @@ stdenvNoCC.mkDerivation {
   };
 
   meta = with lib; {
-    description = "Autodesk 3ds Max 的补丁版 Wine 11.0 与安装/启动脚本";
+    description = "Autodesk 3ds Max 的补丁版 Wine 12.0 与安装/启动脚本";
     homepage = "https://github.com/cl0nazepamm/3dsmax-wine";
     license = with licenses; [
       mit
