@@ -19,21 +19,23 @@
 
 源字体可以是 .ttf / .otf / .ttc / .otc：只含单个 face 的格式直接校验家族名，
 集合格式按家族名挑出对应 face。--search-dir 则改为在该目录里递归找持有 --from
-家族名的那个文件（多字体包里挑对源，替代「取排序第一个」）。
+家族名的那个文件，并检查整个源目录内是否已存在目标家族。
 
 PostScript 前缀不按家族名推导：家族名 `Noto Sans CJK SC` 的 SC 是大写，PS 名却是
 `NotoSansCJKsc`（sc 小写），推导出来的值对不上会导致替换变成空操作。因此旧前缀一律
-从字体的 nameID 6 读取，新前缀才按 `--to` 去空格生成。
+从字体的 nameID 6 读取。新前缀与显示名分开：常见英文名去空格，其余用稳定的 ASCII 前缀。
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import re
 import struct
 import sys
 from pathlib import Path
 
-from fontTools.ttLib import TTCollection, TTFont, TTLibError
+from fontTools.ttLib import TTCollection, TTFont, TTLibError, newTable
 
 # 扫描目录时视为「这个文件不是可用字体」的异常。刻意只收窄到这几种：
 # 宽泛的 except Exception 会把 fontTools 内部 bug、MemoryError 等一并吞掉，
@@ -135,7 +137,7 @@ def load_face(path: str, family: str) -> tuple[TTFont, list[TTFont]]:
     return matches[0], faces
 
 
-def find_source(directory: str, family: str) -> str:
+def find_source(directory: str, family: str, target_family: str) -> str:
     """在目录里递归找持有 family 家族名的字体文件。
 
     多字体包（如 noto-fonts-cjk-sans 同时含 NotoSansCJK 与 NotoSansMonoCJK 两个 TTC）
@@ -143,17 +145,24 @@ def find_source(directory: str, family: str) -> str:
     命中多个同样报错——那说明包结构变了，应当人工确认而不是随便选。
     """
     hits: list[str] = []
+    conflicts: list[str] = []
     for path in sorted(Path(directory).rglob("*")):
         if path.suffix.lower() not in ALL_SUFFIXES or not path.is_file():
             continue
         try:
-            faces = open_faces(str(path))
+            families = {
+                name for face in open_faces(str(path)) for name in read_families(face)
+            }
         except FONT_READ_ERRORS:
             # 损坏或非字体文件：扫描阶段跳过即可，真正用到时 load_face 会响亮报错
             continue
-        if any(family in read_families(face) for face in faces):
+        if family in families:
             hits.append(str(path))
+        if target_family in families:
+            conflicts.append(str(path))
 
+    if conflicts:
+        sys.exit(f"{directory}: 目标家族 {target_family!r} 已存在：{conflicts}")
     if not hits:
         sys.exit(f"{directory}: 没有任何字体文件提供家族 {family!r}")
     if len(hits) > 1:
@@ -172,49 +181,95 @@ def read_ps_prefix(font: TTFont) -> str:
     if font.get("name") is None:
         sys.exit(f"{font}: 没有 name 表，无法确定替换前缀")
     for record in font["name"].names:
-        if record.nameID == 6 and record.platformID == 3:
-            return record.toUnicode().split("-")[0]
+        if record.nameID == 6 and (_is_unicode(record) or _is_mac_roman(record)):
+            if prefix := (_decode(record) or "").split("-", 1)[0]:
+                return prefix
+            break
     sys.exit(f"{font}: 读不到 PostScript 名（nameID 6），无法确定替换前缀")
+
+
+def ps_name_ids(font: TTFont) -> set[int]:
+    ids = {6, 25}
+    if "fvar" in font:
+        # 单独解析实例引用，避免把 fvar 装进 TTFont 的表缓存而触发重编译。
+        fvar = newTable("fvar")
+        fvar.decompile(font.getTableData("fvar"), font)
+        ids.update(
+            i.postscriptNameID for i in fvar.instances if i.postscriptNameID != 0xFFFF
+        )
+    return ids
 
 
 def rewrite(font: TTFont, old_family: str, new_family: str) -> None:
     table = font["name"]
     old_ps = read_ps_prefix(font)
     new_ps = new_family.replace(" ", "")
+    if new_ps == old_ps or not re.fullmatch(r"[A-Za-z0-9]{1,48}", new_ps):
+        # PS 前缀必须是 ASCII，且要为字重后缀留空间；哈希避免与源共用同一个 PS 名。
+        new_ps = (
+            "FontAlias" + hashlib.sha256(new_family.encode("utf-8")).hexdigest()[:24]
+        )
 
-    def set_name(name_id: int, value: str) -> None:
-        # 英/简中两个语言槽都写：只写前者会让中文界面的字体选择器出现空白条目
-        table.setName(value, name_id, 3, 1, 0x409)
-        table.setName(value, name_id, 3, 1, 0x804)
-
-    # 顺序不能反：这三个 ID 改完后，下面循环对它们就是空操作，循环只负责其余记录。
-    # nameID 6（PS 名）刻意不在这里写——它和实例链 267/269/… 是同一套 PS 名，
-    # 统一交给循环按前缀替换，避免两处各写一半。
-    set_name(1, new_family)
-    set_name(4, new_family)
-    set_name(16, new_family)
-
-    # 字重实例链（nameID 256+，可变字体的 Thin..Black）里 PS 名与家族名都各有一份。
-    # 这些记录不重命名的话，fontdb 按字重查询时仍会落到旧名上而匹配失败；
-    # 必须遍历全部 ID 而不是只挑固定的几个，实例数量随字体版本变化。
-    #
-    # 两条替换必须都执行（不是 if/elif）：nameID 3 的版本串里既含 PS 名也含家族名，
-    # 写成 elif 会让家族名那半永远不生效。
-    for record in list(table.names):
+    ps_ids = ps_name_ids(font)
+    # 在原文上同时匹配两个词，避免替换产生的新名称又被下一轮命中。
+    tokens = sorted({old_family, old_ps}, key=len, reverse=True)
+    pattern = re.compile("|".join(map(re.escape, tokens)))
+    kept = []
+    unicode_fallbacks: dict[int, str] = {}
+    for record in table.names:
         text = record.toUnicode()
-        if not text:
-            continue
-        replaced = text.replace(old_ps, new_ps).replace(old_family, new_family)
-        if replaced != text:
-            # 必须带这条记录自己的三元组回写：固定写 (3,1,0x409) 会让 pid=1 的 Mac
-            # 记录另起一条新记录，原来那条 pid=3 反而没动，留下同 ID 双份的脏数据。
-            table.setName(
-                replaced,
-                record.nameID,
-                record.platformID,
-                record.platEncID,
-                record.langID,
+        if record.nameID in ps_ids or (old_family == old_ps and record.nameID == 3):
+            replaced = text.replace(old_ps, new_ps)
+        else:
+            replaced = pattern.sub(
+                lambda m: new_family if m[0] == old_family else new_ps, text
             )
+        if replaced != text:
+            try:
+                replaced.encode(record.getEncoding())
+            except UnicodeEncodeError:
+                # 不留下会被读取器误认的旧名；若该 ID 没有 Unicode 记录，则补一条，
+                # 避免可变字体的实例名等引用丢失。
+                unicode_fallbacks.setdefault(record.nameID, replaced)
+                continue
+            record.string = replaced
+        kept.append(record)
+    table.names = kept
+
+    # 这几个槽写入精确的家族名；放在替换之后，避免新名包含旧名时被二次改写。
+    for name_id in (1, 4, 16):
+        for lang_id in (0x409, 0x804):
+            table.setName(new_family, name_id, 3, 1, lang_id)
+
+    if "fvar" in font:
+        # 实例名缺省时，FreeType 用 ID 25 合成 PS 名，而不能从 Unicode 家族名推导。
+        table.setName(new_ps, 25, 3, 1, 0x409)
+
+    unicode_ids = {record.nameID for record in table.names if _is_unicode(record)}
+    for name_id, text in unicode_fallbacks.items():
+        if name_id not in unicode_ids:
+            table.setName(text, name_id, 0, 4, 0)
+
+
+def validate_output(path: str, family: str) -> None:
+    with TTFont(path, lazy=True) as font:
+        if family not in read_families(font):
+            sys.exit(f"{path}: 派生结果未声明家族 {family!r}")
+        ps_ids = ps_name_ids(font)
+        for name_id in sorted(ps_ids):
+            records = [
+                record for record in font["name"].names if record.nameID == name_id
+            ]
+            if not records and name_id != 25:  # 可变字体的 PS 前缀记录不是必填项。
+                sys.exit(f"{path}: 派生结果缺少 PostScript 名（nameID {name_id}）")
+            for record in records:
+                text = record.toUnicode()
+                if not re.fullmatch(r"[!-~]{1,63}", text) or any(
+                    c in "[](){}<>/%" for c in text
+                ):
+                    sys.exit(
+                        f"{path}: 无效的 PostScript 名（nameID {name_id}）：{text!r}"
+                    )
 
 
 def main() -> int:
@@ -239,7 +294,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--search-dir",
-        help="在目录里按 --from 家族名自动挑源文件（多字体包场景），与 src 位置参数二选一",
+        help="在目录里按 --from 家族名自动挑源文件（多字体包场景），与 --src 二选一",
     )
     args = parser.parse_args()
 
@@ -255,23 +310,25 @@ def main() -> int:
     src = (
         args.src
         if args.src is not None
-        else find_source(args.search_dir, args.old_family)
+        else find_source(args.search_dir, args.old_family, args.new_family)
     )
 
     font, siblings = load_face(src, args.old_family)
 
-    # 目标家族名若已被集合内另一个 face 占用，改名会造出重名家族，应用取哪个取决于
-    # 扫描顺序——这种情况应当响亮失败，让人去检查是不是挑错了源
-    for other in siblings:
-        if other is not font and args.new_family in read_families(other):
-            sys.exit(f"目标家族 {args.new_family!r} 已被 {src} 里的另一个 face 占用")
+    # 显式指定文件时也检查已有目标名；它可能是同一个 face 的另一条家族名记录。
+    for face in siblings:
+        if args.new_family in read_families(face):
+            sys.exit(f"目标家族 {args.new_family!r} 已存在于 {src}")
 
     rewrite(font, args.old_family, args.new_family)
 
     # 独立运行时输出目录可能不存在；让 fontTools 去撞 FileNotFoundError 只会给一条
     # 无从下手的 traceback
     Path(args.dst).parent.mkdir(parents=True, exist_ok=True)
+    # 保留源字体时间戳，避免同一输入在沙箱和独立运行时产出不同文件。
+    font.recalcTimestamp = False
     font.save(args.dst)
+    validate_output(args.dst, args.new_family)
     print(f"{args.dst}: {src}: {args.old_family} -> {args.new_family}")
     return 0
 
