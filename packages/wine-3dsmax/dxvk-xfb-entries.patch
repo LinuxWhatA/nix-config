@@ -1,0 +1,73 @@
+# DXVK 3.x 的 dxbc-spirv 只处理每条输出声明上第一条流输出条目，Max 的边重建用到
+# 「同一语义的两条条目」（组件 0–2 写缓冲 0、组件 3 写缓冲 1），第二条被静默丢掉，
+# 每图元标志缓冲因此永远没人写，线框档下视角一变对象就不再绘制。
+# 改成遍历所有匹配条目即可，背景与验证见 docs/wine-3dsmax-wireframe-depth.md §2.2 / §2.3。
+
+--- a/subprojects/dxbc-spirv/ir/passes/ir_pass_lower_io.cpp
++++ b/subprojects/dxbc-spirv/ir/passes/ir_pass_lower_io.cpp
+@@ -1364,28 +1364,40 @@
+ 
+ 
+ bool LowerIoPass::emitXfbForOutput(size_t entryCount, const IoXfbInfo* entries, Builder::iterator output, XfbComponentMap& map) {
+-  uint32_t outputLocation = 0u;
+-  uint32_t outputComponent = 0u;
++  auto outputInfo = IoMap::getEntryForOp(ShaderStage::eGeometry, *output);
++  auto outputType = output->getType();
++  auto outputStream = getStreamForIoVariable(*output);
+ 
+-  auto entry = findXfbEntry(entryCount, entries, output);
++  /* Multiple stream output entries can reference the same output variable,
++   * e.g. different components of one semantic going to different buffers,
++   * so every matching entry has to be processed, not just the first one. */
++  for (size_t i = 0u; i < entryCount; i++) {
++    const IoXfbInfo* entry = &entries[i];
+ 
+-  if (!entry)
+-    return true;
++    if (entry->stream != outputStream)
++      continue;
+ 
+-  auto ioVariable = getSemanticInfo(entry->semanticName.c_str(),
+-    entry->semanticIndex, IoSemanticType::eOutput, entry->stream);
++    auto ioVariable = getSemanticInfo(entry->semanticName.c_str(),
++      entry->semanticIndex, IoSemanticType::eOutput, entry->stream);
+ 
+-  if (!ioVariable)
+-    return false;
++    if (!ioVariable || ioVariable->getType() != outputInfo.getType())
++      continue;
+ 
+-  auto outputInfo = IoMap::getEntryForOp(ShaderStage::eGeometry, *output);
+-  auto outputType = output->getType();
++    bool match = (outputInfo.getType() == IoEntryType::eBuiltIn)
++      ? (outputInfo.getBuiltIn() == ioVariable->getBuiltIn())
++      : (outputInfo.getLocationIndex() == ioVariable->getLocationIndex());
+ 
+-  auto xfbOffset = entry->offset;
+-  auto componentMask = entry->componentMask << ioVariable->getFirstComponentIndex();
+-  componentMask &= ioVariable->getComponentMask();
++    if (!match || !(outputInfo.getComponentMask() & ioVariable->getComponentMask()))
++      continue;
+ 
+-  auto [a, b] = m_builder.getUses(output->getDef());
++    uint32_t outputLocation = 0u;
++    uint32_t outputComponent = 0u;
++
++    auto xfbOffset = entry->offset;
++    auto componentMask = entry->componentMask << ioVariable->getFirstComponentIndex();
++    componentMask &= ioVariable->getComponentMask();
++
++    auto [a, b] = m_builder.getUses(output->getDef());
+ 
+   while (componentMask) {
+     /* Compute component index relative to the actual output */
+@@ -1448,7 +1460,8 @@
+       }
+     }
+ 
+-    componentMask &= componentMask - 1u;
++      componentMask &= componentMask - 1u;
++    }
+   }
+ 
+   return true;
