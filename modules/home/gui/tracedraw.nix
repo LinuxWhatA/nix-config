@@ -16,30 +16,34 @@
   #
   # MIME 只能写 application/illustrator：.ai 在本机一律判成它，连 PDF 兼容的 .ai 也一样（实测
   # xdg-mime 与 file(1) 结论不同，KDE 认前者），所以靠 MIME 区分不出「经典 AI」——菜单会出现在
-  # 两种 .ai 上，由脚本内的 %%Creator: TraceDraw 判据把 PDF 版与别家 .ai 挡在外面。
+  # 两种 .ai 上，由脚本内的 DSC 文件头校验把 PDF 版与别家 .ai 挡在外面。
   #
   # 两个动作：补线（就地，--no-backup：经典 AI 是导出产物，重导一次就有，素材目录里不必堆
   # .bak）与只检查（不写文件，先看要补几条）。--notify：Dolphin 里没有 stdout，结果靠桌面
   # 气泡报；管道里跑不带它就不会弹。
   xdg = {
-    dataFile."kio/servicemenus/ai8-close.desktop".text = ''
-      [Desktop Entry]
-      Type=Service
-      MimeType=application/illustrator;
-      Actions=ai8Close;ai8Check;
-      X-KDE-ServiceTypes=KonqPopupMenu/Plugin
-      X-KDE-Priority=TopLevel
+    dataFile."kio/servicemenus/ai8-close.desktop" = {
+      # KDE 只直接运行已授权的本地动作；Store 文件不能在点击时再补执行位。
+      executable = true;
+      text = ''
+        [Desktop Entry]
+        Type=Service
+        MimeType=application/illustrator;
+        Actions=ai8Close;ai8Check;
+        X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+        X-KDE-Priority=TopLevel
 
-      [Desktop Action ai8Close]
-      Name=补齐 Illustrator 8 闭合线
-      Icon=tracedraw
-      Exec=${pkgs.ai8-close}/bin/ai8-close --notify --no-backup %F
+        [Desktop Action ai8Close]
+        Name=补齐 Illustrator 8 闭合线
+        Icon=tracedraw
+        Exec=${pkgs.ai8-close}/bin/ai8-close --notify --no-backup -- %F
 
-      [Desktop Action ai8Check]
-      Name=检查 Illustrator 8 闭合线（不写文件）
-      Icon=tracedraw
-      Exec=${pkgs.ai8-close}/bin/ai8-close --check --notify %F
-    '';
+        [Desktop Action ai8Check]
+        Name=检查 Illustrator 8 闭合线（不写文件）
+        Icon=tracedraw
+        Exec=${pkgs.ai8-close}/bin/ai8-close --check --notify -- %F
+      '';
+    };
 
     # mimeApps 模块默认 enable=false，只设 defaultApplications 不会生成 ~/.config/mimeapps.list；
     # 显式打开，下面这些关联才真正写入。

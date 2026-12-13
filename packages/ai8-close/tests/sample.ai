@@ -19,7 +19,7 @@
 %%EndSetup
 %AI5_BeginLayer
 1 1 1 1 0 0 0 79 128 255 Lb
-(Layer 1) Ln
+(Export f v % \(draft\)) Ln
 1 0 0 0 k
 0 1 1 0 K
 2.835 w 0 j 0 J 4

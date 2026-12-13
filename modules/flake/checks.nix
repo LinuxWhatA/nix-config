@@ -170,12 +170,11 @@ let
       at = i: builtins.elemAt lines i;
       # 块首须"顶格"以 substituters = [ 开头：extra-substituters 与注释行都不会命中
       canonical = i: lib.hasPrefix "substituters = [" (lib.trim (at i));
-      head = i: canonical i && !lib.hasInfix "]" (at i);
-      start = lib.findFirst head null idx;
-      inline = start != null && lib.hasInfix "]" (at start);
+      start = lib.findFirst canonical null idx;
+      inline = start != null && lib.hasSuffix "];" (lib.trim (at start));
       # 块尾是 "      ];"：块内"trim 后以 ] 开头"的行只可能是块尾——URL 行以引号
       # 开头，即便带 IPv6 字面量（https://[fd00::1]/）其 ] 也在行中不在行首
-      stop = lib.findFirst (i: i > start && lib.hasPrefix "]" (lib.trim (at i))) null idx;
+      stop = lib.findFirst (i: start != null && i > start && lib.trim (at i) == "];") null idx;
       rows =
         if start == null then
           [ ]
@@ -196,17 +195,47 @@ let
     in
     {
       # 块是否定位到：与"定位到但为空"分开，否则空列表会被误诊成"没定位到"
-      found = start != null;
+      found = inline || stop != null;
       # 有"像 substituters 块但不是 nixfmt 规范形态"的行（] 换行、substituters =[
       # 之类）：与"根本没有块"分开诊断——否则只会被告知"没定位到"而不知道该 nix fmt。
       # 解析器只承诺认 nixfmt 规范输出，不猜任意手写形态。
-      malformed = lib.any (
-        i: !canonical i && builtins.match "substituters[[:space:]]*=.*" (lib.trim (at i)) != null
-      ) idx;
-      urls = lib.filter (p: lib.hasPrefix "http" p) (lib.concatMap urlsOfLine rows);
+      malformed =
+        (start != null && !inline && stop == null)
+        || lib.any (
+          i: !canonical i && builtins.match "substituters[[:space:]]*=.*" (lib.trim (at i)) != null
+        ) idx;
+      urls = lib.concatMap urlsOfLine rows;
     };
 
   substituters = parseSubstituters (builtins.readFile "${self}/flake.nix");
+
+  # 锁定实际用到的格式；两种形态得走同一个解析器，不能靠当前 flake 恰好只有多行块。
+  substituterParserGaps =
+    let
+      url = "https://cache.nixos.org/";
+      expected = urls: {
+        found = true;
+        malformed = false;
+        inherit urls;
+      };
+    in
+    lib.optional (
+      parseSubstituters ''substituters = [ "${url}" ]; # "]"'' != expected [ url ]
+    ) "substituters 解析器未识别内联单项"
+    ++ lib.optional (
+      parseSubstituters ''
+        substituters = [
+          "https://[fd00::1]/" # "https://old.invalid/"
+          "${url}"
+        ];
+      '' != expected [
+        "https://[fd00::1]/"
+        url
+      ]
+    ) "substituters 解析器未按顺序读取多行列表"
+    ++ lib.optional (
+      parseSubstituters "substituters = [ ];" != expected [ ]
+    ) "substituters 解析器未区分空列表与缺失的块";
 
   substituterGaps =
     let
@@ -215,7 +244,7 @@ let
       sortAsc = builtins.sort builtins.lessThan;
       sameSet = sortAsc substituters.urls == sortAsc config.nixSubstituters;
     in
-    if substituters.urls == config.nixSubstituters then
+    if substituters.found && substituters.urls == config.nixSubstituters then
       [ ]
     else if substituters.found then
       # 定位到块就先报漂移：一个 attrset 里不可能同时有规范块与近邻行（重复键会被
@@ -226,7 +255,7 @@ let
         ]
       else
         [
-          "两处不一致：flake.nix = ${fmt substituters.urls}，config.nix = ${fmt config.nixSubstituters}（块存在但一项 http 都没解析到时也落到这里）"
+          "两处不一致：flake.nix = ${fmt substituters.urls}，config.nix = ${fmt config.nixSubstituters}"
         ]
     else if substituters.malformed then
       [
@@ -257,7 +286,7 @@ let
       [ "$got" -eq "$want" ] || { echo "退出码 $got，应为 $want：$*" >&2; exit 1; }
     }
 
-    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n0 0 m\n10 10 L\n20 20 m\n30 30 L\nf\n' > a.ai
+    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n%%%%AI8_CreatorVersion: 8.0\n0 0 m\n10 10 L\n20 20 m\n30 30 L\nf\n' > a.ai
     set +e
     ai8-close --check a.ai > check.txt
     code=$?
@@ -283,13 +312,49 @@ let
     expect 2 ai8-close -o out.ai a.ai b.ai
     expect 3 ai8-close --check missing.ai
 
-    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n0 0 m\n10 10 L\nf\n' > c.ai
+    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n%%%%AI8_CreatorVersion: 8.0\n0 0 m\n10 10 L\nf\n' > c.ai
     chmod 640 c.ai
     expect 0 ai8-close --no-backup c.ai
     [ "$(stat -c %a c.ai)" = 640 ]
 
     (umask 077 && ai8-close -o d.ai c.ai > /dev/null)
     [ "$(stat -c %a d.ai)" = 600 ]
+
+    # -o 是写到另一文件；直接引用、符号链接和硬链接都不能绕过就地备份。
+    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n%%%%AI8_CreatorVersion: 8.0\n0 0 m\n10 10 L\nf\n' > inplace.ai
+    cp inplace.ai inplace.before
+    ln -s inplace.ai link.ai
+    ln inplace.ai hard.ai
+    for alias in ./inplace.ai link.ai hard.ai; do
+      expect 2 ai8-close -o "$alias" inplace.ai
+      cmp inplace.before inplace.ai
+      cmp inplace.before "$alias"
+    done
+    expect 0 ai8-close inplace.ai
+    cmp inplace.before inplace.ai.bak
+    grep -qx '0 0 L' inplace.ai
+
+    # 同名子串、正文里的 Creator 和不同版本都不是 TraceDraw AI8 的 DSC 元数据。
+    for header in '%%Creator: TraceDraw-Other\n%%AI8_CreatorVersion: 8.0' \
+                  '%%Creator: TraceDraw\n%%AI8_CreatorVersion: 9.0' \
+                  '%%Creator: TraceDraw\n%%Creator: Other\n%%AI8_CreatorVersion: 8.0' \
+                  '%%AI8_CreatorVersion: 8.0\n%%EndComments\n%%Creator: TraceDraw'; do
+      printf '%%!PS-Adobe-3.0\n%b\n0 0 m\n10 10 L\nf\n' "$header" > foreign.ai
+      cp foreign.ai foreign.before
+      expect 3 ai8-close --no-backup foreign.ai
+      cmp foreign.before foreign.ai
+    done
+
+    # 识别到路径算子却缺参数、起点或终止算子时，不得报告「无需修复」。
+    for body in '0 0 m\n10 L\nf' '0 0 m\n1 2 x 4 5 6 C\nf' \
+                '10 10 L\nf' '0 0 m\n10 10 L' '0 0 m 10 10 L\nf'; do
+      printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n%%%%AI8_CreatorVersion: 8.0\n' > invalid.ai
+      printf '%b\n' "$body" >> invalid.ai
+      cp invalid.ai invalid.before
+      expect 3 ai8-close --check invalid.ai
+      expect 3 ai8-close --no-backup invalid.ai
+      cmp invalid.before invalid.ai
+    done
 
     # 真实形状的夹具：按 crates/io/src/ai.rs（tracedraw v0.59.0）的写出顺序拼出四类对象
     # ——填充+描边的矩形、圆环复合路径（曲线回到起点，不该补）、开放折线（大写 S，不该补）、
@@ -303,6 +368,7 @@ let
     [ "$code" -eq 1 ] || { echo "夹具应报告待补，实际退出 $code" >&2; exit 1; }
     grep -q '子路径 6，缺闭合段 2' sample.txt
     expect 0 ai8-close --no-backup sample.ai
+    grep -Fqx '(Export f v % \(draft\)) Ln' sample.ai
     grep -qx '10 20 L' sample.ai
     grep -qx '320 320 L' sample.ai
     [ "$(grep -c ' L$' sample.ai)" -eq 12 ]
@@ -319,6 +385,6 @@ in
   flake.checks.x86_64-linux = {
     ai8-close = ai8CloseCheck;
     host-baseline = mkCheck "host-baseline" (map (c: c.n) fails);
-    substituters-in-sync = mkCheck "substituters-in-sync" substituterGaps;
+    substituters-in-sync = mkCheck "substituters-in-sync" (substituterParserGaps ++ substituterGaps);
   };
 }

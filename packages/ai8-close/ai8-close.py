@@ -13,14 +13,14 @@ TraceDraw 的经典 AI 写出器用绘制算子的大小写表达闭合，却不
 文件按字节读写、按原行尾插入，未做任何插入时不重写文件；就地改写保留原权限，符号链接
 写回目标本身。
 
-只认 TraceDraw 的产物（%%Creator: TraceDraw）：本工具只按它的方言（m/L/C，每行一个算子
+只认文件头声明 TraceDraw 与 AI8 版本 8.0 的产物：本工具只按它的方言（m/L/C，每行一个算子
 且在行尾）解析，别家 AI8 用小写 l/c/v/y，或算子不在行尾，撞上就拒绝，不改文件。
 
 用法：
   ai8-close --check a.ai        只统计，有待补的段退出码 1
   ai8-close a.ai                就地补线，原文件留 a.ai.bak
   ai8-close --no-backup a.ai    就地补线，不留备份
-  ai8-close -o out.ai a.ai      写到新文件（只接受一个输入）
+  ai8-close -o out.ai a.ai      写到另一文件（只接受一个输入）
   ai8-close --notify ...        结束时弹桌面通知（Dolphin 动作用）
   ai8-close --quiet ...         不打印
 选项写在文件前后都可以。
@@ -30,16 +30,19 @@ TraceDraw 的经典 AI 写出器用绘制算子的大小写表达闭合，却不
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from decimal import Decimal
 
 KDIALOG = "@KDIALOG@"
 NOTIFY_SEND = "@NOTIFY_SEND@"
 
 CREATOR = "%%Creator: TraceDraw"
 AI_HEADER = "%!PS-Adobe"
+AI8_VERSION = "%%AI8_CreatorVersion: 8.0"
 # 小写绘制算子=闭合。n 不绘制（裁剪路径），补线没有收益，故不列。
 CLOSED_OPS = frozenset("fsb")
 OPEN_OPS = frozenset("FSB")
@@ -50,6 +53,10 @@ FOREIGN_OPS = frozenset("lcyv")
 # 解析器只认行尾那一个算子：行内再出现路径或绘制算子（含别家的小写算子）说明排版不是
 # TraceDraw 的，继续解析会静默给出「已闭合」的错结论，故整份文件拒绝。
 KNOWN_OPS = frozenset("mLC") | PAINT_OPS | FOREIGN_OPS
+# TraceDraw 把括号和反斜杠转义；图层名里的空格、百分号和算子字样都是普通文本。
+LAYER_NAME = re.compile(r"\((?:[^()\\]|\\.)*\)[ \t]+Ln(?:[ \t]*%.*)?")
+COORD = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+ARITY = {"m": 2, "L": 2, "C": 6} | dict.fromkeys(PAINT_OPS, 0)
 
 
 class UsageError(Exception):
@@ -60,64 +67,67 @@ class DialectError(Exception):
     pass
 
 
-def tokens(line):
-    """一行的 token；行尾的 % 注释（PostScript 语法）丢掉。"""
-    out = []
-    for t in line.split():
-        if t.startswith("%"):
-            break
-        out.append(t)
-    return out
-
-
 def groups(lines):
     """按绘制算子分组：产出 (算子是否闭合, [子路径...])。
 
-    子路径是 [起点原文, 末点坐标, 末点所在行号]。多个 m（各占一行）可以共用一个绘制算子，
+    子路径是 [起点原文, 起点坐标, 末点坐标, 末点所在行号]。多个 m 可以共用一个绘制算子，
     故先攒着，遇到算子才结算。
     """
     cur = None
     pending = []
-    for i, line in enumerate(lines):
-        t = tokens(line)
-        op = t[-1] if t else ""
-        stray = [x for x in t[:-1] if x in KNOWN_OPS]
-        if stray:
+    for i, line in enumerate(lines, 1):
+        if LAYER_NAME.fullmatch(line.strip()):
+            continue
+        t = line.partition("%")[0].split()
+        if not t:
+            continue
+        op = t[-1]
+        stray = next((x for x in t[:-1] if x in KNOWN_OPS), None)
+        if stray is not None:
             raise DialectError(
-                "第 %d 行的算子 %s 不在行尾：TraceDraw 的写出器每行只写一个算子且在行尾，"
-                "本工具按那个方言解析，遇到别的排版就停下不改" % (i + 1, stray[0])
+                f"第 {i} 行的算子 {stray} 不在行尾：每行只接受一个路径算子"
             )
         if op in FOREIGN_OPS:
-            raise DialectError(
-                "第 %d 行是路径算子 %s：TraceDraw 的写出器只写 m/L/C，本工具按那个方言"
-                "解析，遇到别的算子就停下不改" % (i + 1, op)
-            )
-        if op == "m" and len(t) >= 3:
+            raise DialectError(f"第 {i} 行是路径算子 {op}：TraceDraw 的路径只写 m/L/C")
+        if op not in ARITY:
+            continue
+        if len(t) != ARITY[op] + 1 or any(not COORD.fullmatch(x) for x in t[:-1]):
+            raise DialectError(f"第 {i} 行的算子 {op} 需要 {ARITY[op]} 个数值操作数")
+        if op != "m" and cur is None:
+            raise DialectError(f"第 {i} 行的算子 {op} 前缺少 m 起点")
+        if op == "m":
             if cur is not None:
                 pending.append(cur)
-            cur = [(t[0], t[1]), (float(t[0]), float(t[1])), i]
-        elif op == "L" and cur is not None and len(t) >= 3:
-            cur[1] = (float(t[0]), float(t[1]))
-            cur[2] = i
-        elif op == "C" and cur is not None and len(t) >= 7:
-            cur[1] = (float(t[4]), float(t[5]))
-            cur[2] = i
-        elif op in PAINT_OPS:
-            if cur is not None:
-                pending.append(cur)
-            if pending:
-                yield op in CLOSED_OPS, pending
+            # 用十进制数比较首末点，避免 float 舍入把不同坐标误判成相等。
+            start = (Decimal(t[0]), Decimal(t[1]))
+            cur = [(t[0], t[1]), start, start, i - 1]
+        elif op in ("L", "C"):
+            cur[2] = (Decimal(t[-3]), Decimal(t[-2]))
+            cur[3] = i - 1
+        else:
+            pending.append(cur)
+            yield op in CLOSED_OPS, pending
             cur, pending = None, []
+    if cur is not None:
+        raise DialectError(f"第 {cur[3] + 1} 行的子路径没有绘制算子")
 
 
 def is_tracedraw(data):
-    """只有 TraceDraw 的经典 AI 才动：别家的 .ai（含 PDF 兼容的 .ai）一律不碰。
-
-    判据是文件头 4 KB 内的 %!PS-Adobe 与 %%Creator: TraceDraw 两行；TraceDraw 把它们写在
-    第 1、2 行，这个窗口是按它的写出器定的，行序前挪后都不会踩到。
-    """
-    head = data[:4096].decode("latin-1")
-    return head.startswith(AI_HEADER) and CREATOR in head
+    """只检查开头的 DSC 字段；正文和其他字段里的同名文本不代表来源。"""
+    lines = data[:4096].decode("latin-1").split("\n")[:-1]
+    if not lines or not lines[0].startswith(AI_HEADER + "-"):
+        return False
+    fields = []
+    for line in lines[1:]:
+        line = line.rstrip("\r")
+        if not line.startswith("%%") or line == "%%EndComments":
+            break
+        fields.append(line)
+    return all(
+        [line for line in fields if line.startswith(expected.split(":", 1)[0] + ":")]
+        == [expected]
+        for expected in (CREATOR, AI8_VERSION)
+    )
 
 
 def eol_of(lines):
@@ -135,9 +145,9 @@ def plan(lines):
         count += len(subs)
         if not closed:
             continue
-        for start, last, end in subs:
-            if (float(start[0]), float(start[1])) != last:
-                add.setdefault(end, []).append("%s %s L" % start)
+        for start_text, start, last, end in subs:
+            if start != last:
+                add.setdefault(end, []).append("%s %s L" % start_text)
     return add, count
 
 
@@ -210,9 +220,18 @@ def backup_name(path):
     return name
 
 
+def same_file(source, target):
+    if os.path.realpath(source) == os.path.realpath(target):
+        return True
+    try:
+        return os.path.samefile(source, target)
+    except FileNotFoundError:
+        return False
+
+
 def write_result(name, fixed, original, added, out, backup):
     """就地（可留备份）或写到 -o 的目标；保留原权限，符号链接写回目标本身。"""
-    target = os.path.realpath(out or name)
+    target = os.path.realpath(out if out is not None else name)
     # 只搬常规 rwx：.ai 是数据文件，setuid/setgid/sticky 跟着走没有意义，反而更开放。
     mode = os.stat(target).st_mode & 0o777 if os.path.exists(target) else default_mode()
     if out is None and backup and added:
@@ -268,7 +287,7 @@ def parse(args):
     while i < len(args):
         a = args[i]
         if a == "-o":
-            # 空串不能当输出名：write_result() 用 out or name 取目标，空串会落成就地改写且不留备份
+            # 空串不是有效路径，不能把它解释成当前目录或就地改写。
             if i + 1 >= len(args) or not args[i + 1] or args[i + 1].startswith("-"):
                 raise UsageError("-o 需要一个输出文件名")
             if out is not None:
@@ -319,6 +338,14 @@ def main(argv):
     if out is not None and len(files) != 1:
         return usage("-o 只接受一个输入文件")
 
+    if out is not None:
+        try:
+            if same_file(files[0], out):
+                return usage("-o 不能指向输入文件；就地改写请省略 -o")
+        except OSError as e:
+            print(f"ai8-close: {e.filename or out}: {e.strerror or e}", file=sys.stderr)
+            return 3
+
     report = []
     bad = 0
     failed = 0
@@ -334,7 +361,7 @@ def main(argv):
             if not is_tracedraw(data):
                 failed += 1
                 report.append(
-                    "%s: 跳过：不是 TraceDraw 写的经典 AI（缺 %s）" % (name, CREATOR)
+                    f"{name}: 跳过：不是 TraceDraw 写的经典 AI（文件头不匹配）"
                 )
                 continue
             try:
@@ -343,7 +370,7 @@ def main(argv):
                 failed += 1
                 report.append("%s: 跳过：%s" % (name, e))
                 continue
-            except ValueError as e:
+            except ArithmeticError as e:
                 failed += 1
                 report.append("%s: 跳过：无法解析（%s）" % (name, e))
                 continue
