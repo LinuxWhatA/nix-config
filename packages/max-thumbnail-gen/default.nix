@@ -32,12 +32,10 @@ stdenvNoCC.mkDerivation {
 
     install -Dm444 ${./max.thumbnailer} $out/share/thumbnailers/max.thumbnailer
 
-    # MAX_THUMB_REPO 是脚本所在目录（extract.py 与之同目录）；PATH 只需带 olefile/pillow 的
-    # python 与 coreutils（mktemp/mv/realpath/date/dirname/sort/head）。
+    # 把解释器与工具固定在包的闭包里，不依赖文件管理器继承的 PATH。
     makeWrapper $out/share/max-thumbnail-gen/max-thumbnail-render.sh \
       $out/bin/max-thumbnail-render \
-      --set MAX_THUMB_REPO "$out/share/max-thumbnail-gen" \
-      --prefix PATH : "${
+      --set PATH "${
         lib.makeBinPath [
           python
           coreutils

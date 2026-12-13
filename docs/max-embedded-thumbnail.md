@@ -9,11 +9,11 @@
 | 偏移 | 类型 | 内容 |
 | --- | --- | --- |
 | `0x00` | WORD × 2 | `vt=0x47`（`VT_CF`）+ 2 字节 padding |
-| `0x04` | DWORD | `cbSize` = WMF 字节数 + 16 |
+| `0x04` | DWORD | `cbSize` 通常为 WMF 字节数 + 16 |
 | `0x08` | DWORD | `ulClipFmt = 0xFFFFFFFF`（-1，自定义格式） |
 | `0x0C` | DWORD | `cfFormat = 3` |
 | `0x10` | WORD × 4 | `1, width, height, 0`（Max 的 8 字节宽高头） |
-| `0x18` | WMF | 长度 = `cbSize - 16` |
+| `0x18` | WMF | 长度以 WMF 头的 `mtSize` 为准 |
 
 WMF 是标准 metafile：18 字节 header（`type=1`、`headerSize=9` words、`version=0x300`），
 随后是一条 `META_STRETCHDIB`（function=`0x0F43`）记录，最后是 `META_EOF`（function=0）
@@ -53,13 +53,15 @@ WMF 是标准 metafile：18 字节 header（`type=1`、`headerSize=9` words、`v
 
 ## 提取算法
 
-1. `olefile` 打开 `.max`，读 `\x05SummaryInformation` 流。
+1. `olefile` 打开 `.max`，先查 `\x05SummaryInformation` 的目录项大小（上限 65 MiB），再打开流；
+   `olefile 0.47` 的 `openstream()` 会把整个流读入内存。
 2. 段 0 偏移取自流内 `0x2c`；属性表从段头（8 字节）之后开始，每项 8 字节（属性 id + 值偏移）。
-3. 找 id=`0x11` 得值偏移——**相对段起点，不是流起点**。
-4. 校验属性值头：`vt=0x47`、`ulClipFmt=-1`、`cfFormat=3`、`cbSize≥16`、WMF 不越界，
-   并从 Max 宽高头取出预期宽高。
-5. 在 WMF 里逐条扫描记录，找 `0x0F43`（`META_STRETCHDIB`）；记录头 4 字节长度（以 16 位
-   words 计）+ 2 字节 function，参数 22 字节，`BITMAPINFOHEADER` 在记录起点 + 28。
+3. 找 id=`0x11` 得值偏移——**相对段起点，不是流起点**。用下一个属性的起点或段尾限定属性范围。
+4. 校验属性值头，读取 Max 宽高。WMF 不能超出属性范围或 `cbSize`，扫描上限用 WMF 自身的
+   `mtSize`（字数，不含可选的 placeable 头）。部分 Max 自动备份的 `cbSize` 多计 8 字节，
+   允许这一差值，但绝不读取下一项属性。
+5. 在 WMF 里找 `META_STRETCHDIB`（`0x0F43`）。记录头 6 字节、参数 22 字节，
+   `BITMAPINFOHEADER` 在记录起点 + 28；DIB 头与像素都不得越过该记录。
 6. 校验 `biSize≥40`、`planes=1`、`comp=0`、`bitcnt∈{24,32}`、尺寸合理（≤4096）、
    宽高与 Max 头一致、`biSizeImage`（非 0 时）与行跨度一致；按 `biSize` 和可选调色板算出像素起点。
 7. 解码：行跨度 `stride=align4(w*bitcnt/8)`，`Image.frombytes(..., "raw", "BGR"|"BGRX",
@@ -77,36 +79,19 @@ WMF 是标准 metafile：18 字节 header（`type=1`、`headerSize=9` words、`v
   值起点在 `0x80`，数值 2052（zh-CN）在 `0x84`。按「相对流起点」解释会全错位。
 - **无内嵌图**：无 `\x05SummaryInformation` 流或无属性 `0x11` → 提取失败（非零退出，不产出）。
 - **尾随 6 字节是 WMF 的 `META_EOF` 记录**（size=3 words、function=0），不是属性集 footer。
-  只有缩略图恰好是最后一项属性时，像素结束才等于流长 − 6（如 test.max）；其他文件后面还有
-  属性值（如 AutoBackup01 尾部还有 75 字节），所以不要把「流长 − 6」当通用规则。
+  有些文件后面还有其他属性，所以不能用「流长 − 6」定位像素结束。
 - **宽度 512 是默认值**，不是格式常量；解析时以 DIB 的 `biWidth` 为准并处理行 padding。
 
-## 代码
+## KIO 6.32 调用契约
 
-完整实现见 `packages/max-thumbnail-gen/extract.py`；关键步骤：
-
-```python
-vt = struct.unpack_from("<H", data, value_off)[0]          # 0x47 = VT_CF
-cb, clip_fmt, cf_format = struct.unpack_from("<III", data, value_off + 4)
-wmf = data[value_off + 0x18 : value_off + 0x18 + cb - 16]
-
-pos = struct.unpack_from("<H", wmf, 2)[0] * 2              # WMF headerSize(words)
-while pos + 6 <= len(wmf):
-    size_words, func = struct.unpack_from("<IH", wmf, pos)
-    if func == 0x0F43:                                     # META_STRETCHDIB
-        dib = pos + 28
-        break
-    pos += size_words * 2
-
-bi_size, w, h, planes, bitcnt, comp, img_size, _x, _y, clr_used, _ = struct.unpack_from("<IiiHHIIiiII", wmf, dib)
-stride = ((w * (bitcnt // 8) + 3) // 4) * 4
-if img_size and img_size != stride * abs(h):            # BI_RGB 允许 0，非 0 才校验
-    raise ValueError("biSizeImage 与行跨度不一致")
-pixel = dib + bi_size + clr_used * 4
-img = Image.frombytes("RGB", (w, abs(h)), wmf[pixel : pixel + stride * abs(h)],
-                      "raw", "BGR" if bitcnt == 24 else "BGRX", stride, -1 if h > 0 else 1)
-img.save(dst, "PNG")
-```
+- `FilePreviewJob::standardThumbnailers()` 读取 `MimeType` 和 `Exec`（不读取 `TryExec`）；
+  `ThumbnailerExpander` 先拆分命令，再展开 `%i %o %s`，所以带空格的路径仍是单个参数。
+- `StandardThumbnailJob::start()` 预建 `%o`，在子进程退出码为 0 后用 `QImage` **按路径重新打开**。
+  同目录原子替换符合这个契约；`FilePreviewJob::saveThumbnailData()` 负责最终缓存。
+- `StandardThumbnailJob` 不转发子进程 `stderr`，只报告退出码或进程错误。要看提取器的详细诊断，
+  可在终端直接运行 `max-thumbnail-render show <源 .max> <输出 .png>`。
+- `FilePreviewJob` 有 5 秒超时，`StandardThumbnailJob::doKill()` 调用 `QProcess::kill()`；
+  硬终止下不能依赖脚本的 `EXIT` trap；KIO 会在 `FilePreviewJob` 析构时清理其临时目录。
 
 ## 实测
 
