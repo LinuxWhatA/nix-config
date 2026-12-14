@@ -79,7 +79,7 @@ buildFHSEnv {
     description = "安卓 / iOS / 鸿蒙 NEXT 投屏远控桌面工具（类似 scrcpy 体验），JavaFX + FFmpeg + 内置设备工具链";
     homepage = "https://github.com/taxiao213/uniscrcpy";
     changelog = "https://github.com/taxiao213/uniscrcpy/releases/tag/v${version}";
-    license = licenses.asl20;
+    license = licenses.unfree;
     mainProgram = "uniscrcpy";
     platforms = [ "x86_64-linux" ];
     sourceProvenance = with sourceTypes; [ binaryNativeCode ];

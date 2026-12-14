@@ -72,7 +72,8 @@ hash=$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)
   exit 1
 }
 
-tmp=$(mktemp)
+# 临时文件必须与包定义同目录：跨文件系统时 mv 会先截断目标再逐块复制，中断即留下半成品包定义。
+tmp=$(mktemp -- ".${pkg_file}.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 rewrite "$version" "$hash" "$tmp"
 # mktemp 建的是 0600，mv 会把权限一并带过去；权限位不在 git 里，丢了不会有任何提示
