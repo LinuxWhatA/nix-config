@@ -53,13 +53,13 @@
   webkitgtk_4_1,
 }:
 let
-  version = "2.3.115364";
+  version = "2.3.118016";
 
   # 上游资产名是全大写 TRAE_CN；CDN 大小写敏感，写成 Trae_CN 即 404
   src = fetchurl {
     name = "TRAE_CN-linux-x64.deb";
     url = "https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/${version}/linux/TRAE_CN-linux-x64.deb";
-    hash = "sha256-AeUhN3CaWbfGnbISptamBuA3j0KB7iZC727c3dhXHFk=";
+    hash = "sha256-KSQI26U9tska5NWT3e+v9y7+CuzZ0BJQNCwKgQCogoo=";
   };
 in
 stdenv.mkDerivation {
