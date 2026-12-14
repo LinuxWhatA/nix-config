@@ -5,11 +5,11 @@
 }:
 let
   pname = "dsh-desktop-next";
-  version = "2.0.25";
+  version = "2.0.27";
 
   src = fetchurl {
     url = "https://github.com/anywhere-labs/dsh-desktop/releases/download/v${version}-next/DSH-NEXT-${version}-next-x86_64.AppImage";
-    hash = "sha256-8LKCxCNHoqkb00eUvSw2VkLAaPGwLHAKGshQB58D3lI=";
+    hash = "sha256-/a9l8tBIz7ajUSSxLIOMMKpacpH1coz1nrIg/wyZh1Y=";
   };
 
   appimageContents = appimageTools.extract {
@@ -18,11 +18,6 @@ let
 in
 appimageTools.wrapType2 {
   inherit pname version src;
-  # home/gui/dsh-desktop.nix 要拿同一棵解包树做可写镜像源，经 passthru 暴露，避免两处
-  # 各自 extract —— 内容寻址下不重复构建，但参数漂移会让镜像与包静默不同源。
-  passthru = {
-    inherit appimageContents;
-  };
   extraInstallCommands = ''
     install -Dm444 ${appimageContents}/dsh-desktop-next.desktop \
       $out/share/applications/dsh-desktop-next.desktop
