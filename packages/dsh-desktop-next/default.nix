@@ -5,11 +5,11 @@
 }:
 let
   pname = "dsh-desktop-next";
-  version = "2.0.27";
+  version = "2.0.28";
 
   src = fetchurl {
     url = "https://github.com/anywhere-labs/dsh-desktop/releases/download/v${version}-next/DSH-NEXT-${version}-next-x86_64.AppImage";
-    hash = "sha256-/a9l8tBIz7ajUSSxLIOMMKpacpH1coz1nrIg/wyZh1Y=";
+    hash = "sha256-DRd0g4/dawlZJIXQ2vT1yYzjIPwnxUyPBqPsFvw4HJY=";
   };
 
   appimageContents = appimageTools.extract {
