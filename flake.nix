@@ -101,8 +101,10 @@
       url = "git+https://github.com/panxuc/uur";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    wetypex = {
-      url = "git+https://github.com/panxuc/fcitx5-wetypex";
+    # VType Linux 把微信输入法官方引擎接到 Fcitx5；上游只在 GitHub 发布（无国内镜像），
+    # 包内含插件、引擎宿主与 setup/check 工具
+    vtype-linux = {
+      url = "git+https://github.com/zhl-HFUT/vtype-linux";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };

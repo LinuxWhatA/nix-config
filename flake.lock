@@ -531,7 +531,7 @@
         "plasma-manager": "plasma-manager",
         "treefmt-nix": "treefmt-nix",
         "uur": "uur",
-        "wetypex": "wetypex",
+        "vtype-linux": "vtype-linux",
         "winapps": "winapps"
       }
     },
@@ -608,24 +608,24 @@
         "url": "https://github.com/panxuc/uur"
       }
     },
-    "wetypex": {
+    "vtype-linux": {
       "inputs": {
         "nixpkgs": [
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1796159864,
-        "narHash": "sha256-tp8QFp7Wvta8KVfpiJuoLbgxNOFAUxOF7yOY0ke2SXQ=",
+        "lastModified": 1794292638,
+        "narHash": "sha256-QCJtPZeTEf/x764B0o8xGymgccojSZmJWJ67NNoLTAA=",
         "ref": "refs/heads/main",
-        "rev": "7ba3446e789143e9c0cf20f7afdada298acb0d71",
-        "revCount": 174,
+        "rev": "c1cb16713e6cc0f53c32d6c4b2b5c4d4903afe27",
+        "revCount": 120,
         "type": "git",
-        "url": "https://github.com/panxuc/fcitx5-wetypex"
+        "url": "https://github.com/zhl-HFUT/vtype-linux"
       },
       "original": {
         "type": "git",
-        "url": "https://github.com/panxuc/fcitx5-wetypex"
+        "url": "https://github.com/zhl-HFUT/vtype-linux"
       }
     },
     "winapps": {

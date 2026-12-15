@@ -23,7 +23,7 @@
         fcitx5-pinyin-custom-pinyin-dictionary
         fcitx5-material-color
         qt6Packages.fcitx5-chinese-addons
-        fcitx5-wetypex
+        vtype-linux
       ];
       settings.addons = {
         pinyin.globalSection.CloudPinyinEnabled = "True";
@@ -37,4 +37,8 @@
       };
     };
   };
+
+  # addons 把包的 share 与 lib/fcitx5 接进 fcitx5-with-addons；wetype-setup/check/cloud、
+  # xclip 这些命令还需要包本身进 PATH。
+  environment.systemPackages = [ pkgs.vtype-linux ];
 }
