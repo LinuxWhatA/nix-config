@@ -39,5 +39,8 @@
     '';
   };
 
+  # 本机有蓝牙硬件：checks 据此校验图形会话蓝牙栈（无硬件主机不受约束）
+  hardware.bluetoothPresent = true;
+
   networking.hostName = "naix";
 }

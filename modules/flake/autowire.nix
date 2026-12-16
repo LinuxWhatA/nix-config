@@ -1,9 +1,6 @@
 # 接线（wiring）：扫描目录生成 flake outputs，并把低层模块收集到顶层 config 的
-# nixosModules / homeModules 选项（dendritic 装配点，主机从 config 引用）。
-#
-# scanTree 借鉴 denful/import-tree：递归 + 结构保留，目录 → 嵌套 attrset，default.nix 即键
-# "default"；嵌套结构天然无同名冲突（如 cli/packages.nix 与 gui/packages.nix 分属不同键）。
-# 各目录 → output 的完整映射是仓库级约定，见 AGENTS.md「接线机制」，不在此重复以免两处漂移。
+# nixosModules / homeModules（dendritic 装配点，主机从 config 引用）。
+# 各目录 → output 的映射是仓库级约定，见 AGENTS.md「接线机制」，不在此重复以免两处漂移。
 {
   self,
   inputs,
@@ -38,30 +35,23 @@ let
       ];
     };
 
-  # 一层扫描：顶层 .nix 文件，或含 default.nix 的目录。
+  # 一层扫描（hosts/overlays）：顶层 .nix 文件或含 default.nix 的目录，键为去掉 .nix 后缀的名字。
   # 同名键会让 listToAttrs 静默保留首项（attrNames 排序下目录键先出现、文件被丢），
-  # 故先把候选键判重，冲突时响亮失败而不是少一个模块。
-  scan =
+  # 故先把候选算成一份，判重后再按同一份清单生成——冲突时响亮失败而不是少一个模块。
+  scanFlat =
     dir: f:
     if builtins.pathExists dir then
       let
-        names = builtins.attrNames (builtins.readDir dir);
-        picked = lib.filter (
+        stem = name: lib.removeSuffix ".nix" name;
+        candidates = lib.filter (
           name: lib.hasSuffix ".nix" name || builtins.pathExists "${dir}/${name}/default.nix"
-        ) names;
-        keys = map (name: lib.removeSuffix ".nix" name) picked;
+        ) (builtins.attrNames (builtins.readDir dir));
+        keys = map stem candidates;
       in
       assert lib.assertMsg (
         keys == lib.unique keys
-      ) "同名文件与目录争抢同一个键：${toString dir} -> ${toString picked}";
-      lib.listToAttrs (
-        lib.concatMap (
-          name:
-          lib.optionals (lib.hasSuffix ".nix" name || builtins.pathExists "${dir}/${name}/default.nix") [
-            (lib.nameValuePair (lib.removeSuffix ".nix" name) (f "${dir}/${name}"))
-          ]
-        ) names
-      )
+      ) "同名文件与目录争抢同一个键：${toString dir} -> ${toString candidates}";
+      lib.listToAttrs (map (name: lib.nameValuePair (stem name) (f "${dir}/${name}")) candidates)
     else
       { };
 
@@ -95,6 +85,9 @@ let
         ) entries;
     in
     if builtins.pathExists dir then recurse dir else { };
+
+  # 模块树只需要「路径 → 模块」，叶子函数即恒等
+  moduleTree = dir: scanTree dir lib.id;
 in
 {
   options = {
@@ -112,12 +105,12 @@ in
   };
 
   config = {
-    nixosModules = scanTree "${self}/modules/nixos" (fn: fn);
-    homeModules = scanTree "${self}/modules/home" (fn: fn);
+    nixosModules = moduleTree "${self}/modules/nixos";
+    homeModules = moduleTree "${self}/modules/home";
 
     flake = {
-      nixosConfigurations = scan "${self}/hosts" mkNixosSystem;
-      overlays = scan "${self}/overlays" (fn: import fn specialArgs);
+      nixosConfigurations = scanFlat "${self}/hosts" mkNixosSystem;
+      overlays = scanFlat "${self}/overlays" (fn: import fn specialArgs);
     };
   };
 }

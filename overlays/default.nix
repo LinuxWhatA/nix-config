@@ -1,25 +1,39 @@
 # 自动注入 packages/ + 自定义覆盖
 { flake, ... }:
-let
-  inherit (flake) inputs;
-in
 final: prev:
 let
+  inherit (flake) inputs;
+
+  # 三处包装共用：symlinkJoin 保留原包的 name/meta 与内容，只在 postBuild 里改 bin/desktop。
+  # extraAttrs 给需要额外继承原包元数据的包装（如 vscode 的 version）用，其余包装不传。
+  joinPkg =
+    {
+      nativeBuildInputs ? [ ],
+      postBuild,
+      extraAttrs ? { },
+    }:
+    pkg:
+    prev.symlinkJoin (
+      {
+        inherit (pkg) name meta;
+        paths = [ pkg ];
+        inherit nativeBuildInputs postBuild;
+      }
+      // extraAttrs
+    );
 
   # category 形如 "Network;FileTransfer"（分号分隔的多分类，与上游 deb/rpm 模板一致）：
   # 必须引号化后再插值，否则 shell 会在分号处断句，desktop-file-edit 收不到文件参数
   withCategory =
     category: pkg:
-    prev.symlinkJoin {
-      inherit (pkg) name meta;
-      paths = [ pkg ];
+    joinPkg {
       nativeBuildInputs = [ prev.desktop-file-utils ];
       postBuild = ''
         for f in "$out"/share/applications/*.desktop; do
           desktop-file-edit --add-category=${prev.lib.escapeShellArg category} "$f"
         done
       '';
-    };
+    } pkg;
 
   # desktop 条目的 Exec 写的是命令名（按 PATH 解析），所以在 bin 这层包一次，终端敲 wps 与从菜单
   # 启动就是同一条路，不必再给 desktop 的 Exec 加前缀。
@@ -28,23 +42,22 @@ let
       extraRunArgs ? [ ],
     }:
     pkg:
-    prev.symlinkJoin {
-      inherit (pkg) name meta;
-      paths = [ pkg ];
+    let
+      # extraRunArgs 是 cgroup-run 的前置参数（见下 cgroupRun），逐项转义后拼成一串 --add-flags
+      flags = prev.lib.concatMapStringsSep " " (
+        a: "--add-flags ${prev.lib.escapeShellArg a}"
+      ) extraRunArgs;
+    in
+    joinPkg {
       nativeBuildInputs = [ prev.makeWrapper ];
       postBuild = ''
         for entry in ${pkg}/bin/*; do
           wrapped="$out/bin/$(basename "$entry")"
           rm "$wrapped"
-          # extraRunArgs 是 cgroup-run 的前置参数，原样转发给 systemd-run（见下 cgroupRun）
-          makeWrapper ${cgroupRun}/bin/cgroup-run "$wrapped" \
-            ${
-              prev.lib.concatMapStringsSep " " (a: "--add-flags ${prev.lib.escapeShellArg a}") extraRunArgs
-            } \
-            --add-flags "$entry"
+          makeWrapper ${cgroupRun}/bin/cgroup-run "$wrapped" ${flags} --add-flags "$entry"
         done
       '';
-    };
+    } pkg;
 
   mkProtonRun =
     name: compat:
@@ -140,13 +153,18 @@ let
     };
 
   # 需要给 callPackage 补参的包登记在这里；不登记就走裸 callPackage。
-  # 用查表而不是在通用 map 里写 if，是为了加第二个包时不用再动那段结构。
+  # 用查表而不是在通用 map 里写 if，是为了新增需要补参的包时只扩表、不动生成结构。
   packageArgs = {
     wine-3dsmax = {
       dxvk = dxvk-wine-3dsmax;
     };
     vtype-linux = {
       vtypeLinux = inputs.vtype-linux;
+    };
+    # launcher 在 ~/.local/bin 里以 '^winapps ' 匹配应用条目，该形态只由注入版 setup.sh 生成
+    # （见 winapps-patched）；换 prev.winapps 则条目是 store 路径，launcher 扫不到
+    winapps-launcher = {
+      inherit (final) winapps;
     };
   };
 in
@@ -168,35 +186,30 @@ in
   # amdgpu gfxhub page fault 缓解：GPU 进程改走 radv(Vulkan) 而非 radeonsi(GL)；argv.json 白名单不含
   # use-angle，只能在 wrapper 注入。会话 XDG_DATA_DIRS 不含 driver link，自带 loader 找不到 ICD 会报
   # VK_ERROR_INCOMPATIBLE_DRIVER；指 /run/opengl-driver/share 让它自行枚举。用 symlinkJoin 以免重编译。
-  vscode = prev.symlinkJoin {
-    inherit (prev.vscode) name version meta;
-    paths = [ prev.vscode ];
+  vscode = joinPkg {
     nativeBuildInputs = [ prev.makeWrapper ];
+    # Home-manager 的 vscode 模块会读 pkgs.vscode.version，包装层不能把它丢掉
+    extraAttrs = { inherit (prev.vscode) version; };
     postBuild = ''
       wrapProgram "$out/bin/code" \
         --add-flags "--use-angle=vulkan" \
         --prefix XDG_DATA_DIRS : "/run/opengl-driver/share"
     '';
-  };
+  } prev.vscode;
 
   proton-run = mkProtonRun "proton-run" prev.proton-ge-bin.steamcompattool;
   dwproton-run = mkProtonRun "dwproton-run" prev.dwproton-bin.steamcompattool;
 
   # uur 把 wine 写死为 wineWow64Packages.stable，而 UU 远程依赖的补丁多在 staging。package.nix 只取
   # 该集合的 .stable，故传一个 stable 指向 staging 的集合即可换掉它；上游若改用其它成员会直接报错。
+  # 本 overlay 不覆盖 wine，故读 prev 而不是 final，少一条 fixpoint 依赖。
   uur = inputs.uur.packages.x86_64-linux.uur.override {
     wineWow64Packages = {
-      stable = final.wineWow64Packages.staging;
+      stable = prev.wineWow64Packages.staging;
     };
   };
 
   winapps = winapps-patched;
-
-  # 传 final.winapps（注入版）：launcher 在 ~/.local/bin 里以 '^winapps ' 匹配应用条目，
-  # 该形态由注入版 setup.sh 生成；换 prev.winapps 则条目是 store 路径，launcher 扫不到
-  winapps-launcher = prev.callPackage ../packages/winapps-launcher {
-    inherit (final) winapps;
-  };
 
   # WPS 捆绑旧 Qt 只有 fcitx4 插件且只能跑 XWayland，全局又不导出 QT_IM_MODULE（Wayland Qt
   # 走 text-input），故输入法失效。经 --setenv 只给它注入 QT_IM_MODULE=fcitx（fcitx5 兼容

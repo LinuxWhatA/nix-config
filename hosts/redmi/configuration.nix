@@ -72,5 +72,8 @@ in
     '';
   };
 
+  # 本机有蓝牙硬件（MT7921）：checks 据此校验图形会话蓝牙栈
+  hardware.bluetoothPresent = true;
+
   networking.hostName = "redmi";
 }

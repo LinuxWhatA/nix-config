@@ -16,7 +16,7 @@ let
   script = builtins.readFile ./ai8-close.py;
 in
 # 产物可执行全靠下面替换表命中 .py 的 shebang；shebang 一改就会静默产出不可执行的文件，
-# 故在求值期就把契约钉住（构建期再跑一次 --check 见 modules/flake/checks.nix）。
+# 故在求值期就把契约钉住（构建期再跑一次 --check 见 tests/default.nix）。
 assert lib.assertMsg (
   lib.head (lib.splitString "\n" script) == "#!/usr/bin/env python3"
 ) "ai8-close.py 的首行不再是 #!/usr/bin/env python3（带版本后缀也不行）：default.nix 的替换表要跟着改";

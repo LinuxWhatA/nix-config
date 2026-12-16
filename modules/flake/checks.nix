@@ -4,48 +4,27 @@
 #
 # 每条断言都写成"条件式不变量"：前提成立才校验（有图形会话才查图形栈、有 ntfs 挂载才查挂载
 # 选项、sshd 开了才查 hardening）。这样规则与具体机器无关——wsl/test 这类没有桌面栈的主机
-# 不会被误报，新增主机也自动纳入，不必再来这里登记。判据只读配置、不做构建；新增承诺时照抄一行。
+# 不会被误报，新增主机也自动纳入，不必再来这里登记。判据只读配置、不做构建。
 #
-# 收录标准（奥卡姆剃刀）：只留"静默或延迟发生"的缺口。模块系统求值自会红的事（如 sudo 与
-# sudo-rs 同开必撞 security.wrappers.sudo）、默认值本就如此的事（nix.channel.enable 默认
-# 关）、命名卫生（主机名与配置名一致）都不占位——它们要么到不了红，要么红了也不是交付缺口。
-#
-# 结构约定：一条 check = 一个名字 + 一串缺口，统一走 mkCheck。缺口一次列全、drv 名固定，
-# 故 `nix build .#checks.<system>.<名字>` 任何时候都能解析，失败细节看构建日志。写错会由
-# Nix 自己报的事不占位（如解析器失准必然让对应断言变红），只留静默与延迟发生的缺口。
+# 收录标准（奥卡姆剃刀）：只留"静默或延迟发生"的缺口——模块系统求值自会红的事、默认值本就
+# 如此的事、命名卫生、写错必由 Nix 报错的事都不占位。一条 check = 一个名字 + 一串缺口，
+# 统一走 mkCheck；缺口一次列全、drv 名固定，故 `nix build .#checks.<system>.<名字>` 任何时候
+# 都能解析，失败细节看构建日志。包级端到端测试（ai8-close）独立构建，不走 mkCheck。
 {
   config,
   lib,
   self,
-  withSystem,
   ...
 }:
 let
   hosts = config.flake.nixosConfigurations;
   me = config.me.username;
-  # 只借 pkgs 造 check 产物，与某一台具体主机无关：naix 改名或删除不该让门禁先炸。
-  pkgs = withSystem "x86_64-linux" ({ pkgs, ... }: pkgs);
-
-  # 一条 check = 名字 + 缺口表：全绿产出一个 ok 文件，否则把全部缺口写进日志并 exit 1。
-  # 失败仍是"红了的 check"（有名字、有日志），而不是把整棵 flake 求值打挂。
-  mkCheck =
-    name: gaps:
-    pkgs.runCommand "${name}.check" { } (
-      if gaps == [ ] then
-        "echo '${name}: 全部通过' > $out"
-      else
-        ''
-          printf '%s 缺口 %s 项：\n' '${name}' ${toString (builtins.length gaps)} >&2
-          printf '  - %s\n' ${lib.escapeShellArgs gaps} >&2
-          exit 1
-        ''
-    );
 
   invariants =
     name: cfg:
     let
       c = cfg.config;
-      hasOpt = f: o: lib.elem o (f.options or [ ]);
+      hasMountOption = f: o: lib.elem o (f.options or [ ]);
       ntfs = lib.filter (f: f.fsType == "ntfs") (lib.attrValues (c.fileSystems or { }));
 
       greetdOn = c.services.greetd.enable or false;
@@ -54,16 +33,9 @@ let
       dmAutoLoginUser = c.services.displayManager.autoLogin.user or null;
       sshdOn = c.services.openssh.enable or false;
 
-      # 未赋值的 option 一访问就抛错，`or` 兜不住（会被下层 safe 折成假缺口），故统一走 tryEval
-      read =
-        fallback: f:
-        let
-          r = builtins.tryEval f;
-        in
-        if r.success then r.value else fallback;
-
-      # 有图形会话只看会话注册表：合成器登记在 displayManager 下，greetd 直拉与 target 只是下游表现
-      graphical = (read [ ] c.services.displayManager.sessionPackages) != [ ];
+      # 图形会话 = displayManager 注册表，或 greetd 直拉合成器；greetd 模型（wsl 等）不走
+      # displayManager，sessionPackages 恒为空，只认注册表会让整个图形栈校验静默跳过
+      graphical = c.services.displayManager.sessionPackages != [ ] || greetdOn;
       # portal 的 config 默认 {}：取深层键缺了就报缺口，而不是求值报错
       # Secret 只两条来路：xdg.portal.config 显式指派，或桌面自带的 portal 配置包
       # （*-portals.conf，由上游桌面接管，如 Plasma 的 kde-portals.conf）。包内文件纯 eval
@@ -71,9 +43,9 @@ let
       # 存在、不逐包验证内容；手写 config 还会整文件遮蔽配置包，得不偿失
       portalSecret =
         lib.any (g: (g."org.freedesktop.impl.portal.Secret" or [ ]) != [ ]) (
-          lib.attrValues (read { } c.xdg.portal.config)
+          lib.attrValues c.xdg.portal.config
         )
-        || (read [ ] c.xdg.portal.configPackages) != [ ];
+        || c.xdg.portal.configPackages != [ ];
     in
     [
       {
@@ -108,7 +80,7 @@ let
         ok =
           (c.fileSystems."/".fsType or "") != "tmpfs"
           || (c.fileSystems."/persist" or null) == null
-          || (read false c.fileSystems."/persist".neededForBoot);
+          || c.fileSystems."/persist".neededForBoot;
       }
       {
         # 内核不认 ntfs 的 force 选项；数据盘起不来不该拖住整机，故 nofail 是硬要求
@@ -117,19 +89,26 @@ let
           ntfs == [ ]
           || (
             (c.boot.supportedFilesystems.ntfs or false)
-            && lib.all (f: hasOpt f "nofail" && !(hasOpt f "force")) ntfs
+            && lib.all (f: hasMountOption f "nofail" && !(hasMountOption f "force")) ntfs
           );
       }
       {
-        n = "${name}: 图形会话的必备栈齐全（PipeWire/蓝牙/keyring/Secret 门户）";
+        n = "${name}: 图形会话有 PipeWire";
+        ok = !graphical || (c.services.pipewire.enable or false);
+      }
+      {
+        # 蓝牙是硬件能力而非图形栈普遍前提（WSL 无蓝牙硬件），故只对声明有硬件的主机要求
+        n = "${name}: 有蓝牙硬件的图形会话启用蓝牙";
         ok =
-          !graphical
-          || (
-            (c.services.pipewire.enable or false)
-            && (c.hardware.bluetooth.enable or false)
-            && (c.services.gnome.gnome-keyring.enable or false)
-            && portalSecret
-          );
+          !graphical || !(c.hardware.bluetoothPresent or false) || (c.hardware.bluetooth.enable or false);
+      }
+      {
+        n = "${name}: 图形会话有 keyring";
+        ok = !graphical || (c.services.gnome.gnome-keyring.enable or false);
+      }
+      {
+        n = "${name}: 图形会话的 Secret 门户有来路";
+        ok = !graphical || portalSecret;
       }
     ];
 
@@ -148,6 +127,11 @@ let
     };
 
   fails = lib.filter (c: !c.ok) (map safe claims);
+
+  # 零主机时上面的断言全为空，门禁会静默变绿；autowire 扫不到 hosts 必须先炸在这里
+  hostGaps =
+    lib.optional (lib.attrNames hosts == [ ]) "flake.nixosConfigurations 为空：autowire 没扫到任何主机"
+    ++ map (c: c.n) fails;
 
   # flake.nix 的 nixConfig.substituters 只能是字面量（Nix 不接受 import 出来的值），
   # 无法与 config.nixSubstituters 共用一份数据，故只能回头校验文本：把 flake.nix 里
@@ -168,7 +152,8 @@ let
       lines = map code (lib.splitString "\n" text);
       idx = lib.range 0 (builtins.length lines - 1);
       at = i: builtins.elemAt lines i;
-      # 块首须"顶格"以 substituters = [ 开头：extra-substituters 与注释行都不会命中
+      # 块首行须以 "substituters = [" 开头（比较前 trim，缩进不限）：extra-substituters
+      # 与注释行都不会命中
       canonical = i: lib.hasPrefix "substituters = [" (lib.trim (at i));
       start = lib.findFirst canonical null idx;
       inline = start != null && lib.hasSuffix "];" (lib.trim (at start));
@@ -210,32 +195,73 @@ let
   substituters = parseSubstituters (builtins.readFile "${self}/flake.nix");
 
   # 锁定实际用到的格式；两种形态得走同一个解析器，不能靠当前 flake 恰好只有多行块。
+  # 每条用例同时钉住 found/malformed/urls，让门禁的四种诊断分支都不靠"碰巧"正确。
   substituterParserGaps =
     let
       url = "https://cache.nixos.org/";
-      expected = urls: {
+      present = urls: {
         found = true;
         malformed = false;
         inherit urls;
       };
+      expect =
+        {
+          label,
+          text,
+          want,
+        }:
+        lib.optional (parseSubstituters text != want) "substituters 解析器${label}";
     in
-    lib.optional (
-      parseSubstituters ''substituters = [ "${url}" ]; # "]"'' != expected [ url ]
-    ) "substituters 解析器未识别内联单项"
-    ++ lib.optional (
-      parseSubstituters ''
+    expect {
+      label = "未识别内联单项";
+      text = ''substituters = [ "${url}" ]; # "]"'';
+      want = present [ url ];
+    }
+    ++ expect {
+      label = "未按顺序读取多行列表";
+      text = ''
         substituters = [
           "https://[fd00::1]/" # "https://old.invalid/"
           "${url}"
         ];
-      '' != expected [
+      '';
+      want = present [
         "https://[fd00::1]/"
         url
-      ]
-    ) "substituters 解析器未按顺序读取多行列表"
-    ++ lib.optional (
-      parseSubstituters "substituters = [ ];" != expected [ ]
-    ) "substituters 解析器未区分空列表与缺失的块";
+      ];
+    }
+    ++ expect {
+      label = "未区分空列表与缺失的块";
+      text = "substituters = [ ];";
+      want = present [ ];
+    }
+    ++ expect {
+      label = "未识别缺失的块";
+      text = "";
+      want = {
+        found = false;
+        malformed = false;
+        urls = [ ];
+      };
+    }
+    ++ expect {
+      label = "未把缺块尾的块首判成 malformed";
+      text = "substituters = [\n  \"${url}\"\n";
+      want = {
+        found = false;
+        malformed = true;
+        urls = [ ];
+      };
+    }
+    ++ expect {
+      label = "未把缺空格的 \"substituters =[\" 判成 malformed";
+      text = "substituters =[\n  \"${url}\"\n];";
+      want = {
+        found = false;
+        malformed = true;
+        urls = [ ];
+      };
+    };
 
   substituterGaps =
     let
@@ -259,132 +285,37 @@ let
         ]
     else if substituters.malformed then
       [
-        "substituters 块的形态认不出来（解析器只承诺认 nixfmt 规范输出：\"substituters = [\" 独占行首，或整行内联）；先跑 nix fmt；config.nix 现为 ${fmt config.nixSubstituters}"
+        "substituters 块形态认不出来（解析器只承诺认 nixfmt 规范输出：块首为 \"substituters = [\" 的行，或整行内联）；先跑 nix fmt；config.nix 现为 ${fmt config.nixSubstituters}"
       ]
     else
       [
-        "flake.nix 里没定位到 substituters 块（该块须顶格以 \"substituters = [\" 开头，整行与多行两种形态都认）；config.nix 现为 ${fmt config.nixSubstituters}"
+        "flake.nix 里没定位到 substituters 块（该块须以 \"substituters = [\" 开头，缩进不限）；config.nix 现为 ${fmt config.nixSubstituters}"
       ];
-
-  # ai8-close 是纯 Python、只被 Dolphin 右键调用，没有测试框架会碰它；这里用一份夹具把
-  # 「--check 发现 → 补线位置正确 → 幂等 → 别家 .ai 不碰 → 权限保留」串成一次构建，
-  # 让它也进 `nix flake check`。夹具模仿 TraceDraw 的真实输出：两段子路径共用一个绘制
-  # 算子、都没有回到起点。
-  ai8CloseCheck = pkgs.runCommand "ai8-close.check" { nativeBuildInputs = [ pkgs.ai8-close ]; } ''
-    set -eu
-    work=$(mktemp -d)
-    cd "$work"
-
-    # 退出码是脚本对外的契约：1 有待补、2 参数错、3 有文件被跳过或读写失败。
-    expect() {
-      want=$1
-      shift
-      set +e
-      "$@" > /dev/null 2>&1
-      got=$?
-      set -e
-      [ "$got" -eq "$want" ] || { echo "退出码 $got，应为 $want：$*" >&2; exit 1; }
-    }
-
-    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n%%%%AI8_CreatorVersion: 8.0\n0 0 m\n10 10 L\n20 20 m\n30 30 L\nf\n' > a.ai
-    set +e
-    ai8-close --check a.ai > check.txt
-    code=$?
-    set -e
-    [ "$code" -eq 1 ] || { echo "--check 有待补时应退出 1，实际 $code" >&2; exit 1; }
-    grep -q '缺闭合段 2' check.txt
-
-    expect 0 ai8-close --no-backup a.ai
-    grep -qx '0 0 L' a.ai
-    grep -qx '20 20 L' a.ai
-    [ "$(grep -c ' L$' a.ai)" -eq 4 ]
-
-    cp a.ai before.ai
-    expect 0 ai8-close --no-backup a.ai
-    cmp before.ai a.ai
-
-    printf '%%!PS-Adobe-3.0\n0 0 m\n10 10 L\nf\n' > b.ai
-    expect 3 ai8-close --no-backup b.ai
-    # 别家 .ai 原样不动：一行 lineto 都没多
-    [ "$(grep -c ' L$' b.ai)" -eq 1 ]
-
-    expect 2 ai8-close --check
-    expect 2 ai8-close -o out.ai a.ai b.ai
-    expect 3 ai8-close --check missing.ai
-
-    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n%%%%AI8_CreatorVersion: 8.0\n0 0 m\n10 10 L\nf\n' > c.ai
-    chmod 640 c.ai
-    expect 0 ai8-close --no-backup c.ai
-    [ "$(stat -c %a c.ai)" = 640 ]
-
-    (umask 077 && ai8-close -o d.ai c.ai > /dev/null)
-    [ "$(stat -c %a d.ai)" = 600 ]
-
-    # -o 是写到另一文件；直接引用、符号链接和硬链接都不能绕过就地备份。
-    printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n%%%%AI8_CreatorVersion: 8.0\n0 0 m\n10 10 L\nf\n' > inplace.ai
-    cp inplace.ai inplace.before
-    ln -s inplace.ai link.ai
-    ln inplace.ai hard.ai
-    for alias in ./inplace.ai link.ai hard.ai; do
-      expect 2 ai8-close -o "$alias" inplace.ai
-      cmp inplace.before inplace.ai
-      cmp inplace.before "$alias"
-    done
-    expect 0 ai8-close inplace.ai
-    cmp inplace.before inplace.ai.bak
-    grep -qx '0 0 L' inplace.ai
-
-    # 同名子串、正文里的 Creator 和不同版本都不是 TraceDraw AI8 的 DSC 元数据。
-    for header in '%%Creator: TraceDraw-Other\n%%AI8_CreatorVersion: 8.0' \
-                  '%%Creator: TraceDraw\n%%AI8_CreatorVersion: 9.0' \
-                  '%%Creator: TraceDraw\n%%Creator: Other\n%%AI8_CreatorVersion: 8.0' \
-                  '%%AI8_CreatorVersion: 8.0\n%%EndComments\n%%Creator: TraceDraw'; do
-      printf '%%!PS-Adobe-3.0\n%b\n0 0 m\n10 10 L\nf\n' "$header" > foreign.ai
-      cp foreign.ai foreign.before
-      expect 3 ai8-close --no-backup foreign.ai
-      cmp foreign.before foreign.ai
-    done
-
-    # 识别到路径算子却缺参数、起点或终止算子时，不得报告「无需修复」。
-    for body in '0 0 m\n10 L\nf' '0 0 m\n1 2 x 4 5 6 C\nf' \
-                '10 10 L\nf' '0 0 m\n10 10 L' '0 0 m 10 10 L\nf'; do
-      printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n%%%%AI8_CreatorVersion: 8.0\n' > invalid.ai
-      printf '%b\n' "$body" >> invalid.ai
-      cp invalid.ai invalid.before
-      expect 3 ai8-close --check invalid.ai
-      expect 3 ai8-close --no-backup invalid.ai
-      cmp invalid.before invalid.ai
-    done
-
-    # 真实形状的夹具：按 crates/io/src/ai.rs（tracedraw v0.59.0）的写出顺序拼出四类对象
-    # ——填充+描边的矩形、圆环复合路径（曲线回到起点，不该补）、开放折线（大写 S，不该补）、
-    # 裁剪组（帧是 W + n，不绘制也不补；内容是矩形，该补）。它挡的是"解析器只对自己的假设
-    # 自洽"：算子种类、*u/*U 复合路径、q/W/n/Q 裁剪组、闭合与开口的大小写都在里面。
-    cp ${../../packages/ai8-close/tests/sample.ai} sample.ai
-    set +e
-    ai8-close --check sample.ai > sample.txt
-    code=$?
-    set -e
-    [ "$code" -eq 1 ] || { echo "夹具应报告待补，实际退出 $code" >&2; exit 1; }
-    grep -q '子路径 6，缺闭合段 2' sample.txt
-    expect 0 ai8-close --no-backup sample.ai
-    grep -Fqx '(Export f v % \(draft\)) Ln' sample.ai
-    grep -qx '10 20 L' sample.ai
-    grep -qx '320 320 L' sample.ai
-    [ "$(grep -c ' L$' sample.ai)" -eq 12 ]
-    [ "$(grep -c ' C$' sample.ai)" -eq 8 ]
-    cp sample.ai sample.before
-    expect 0 ai8-close --no-backup sample.ai
-    cmp sample.before sample.ai
-
-    touch $out
-  '';
-
 in
 {
-  flake.checks.x86_64-linux = {
-    ai8-close = ai8CloseCheck;
-    host-baseline = mkCheck "host-baseline" (map (c: c.n) fails);
-    substituters-in-sync = mkCheck "substituters-in-sync" (substituterParserGaps ++ substituterGaps);
-  };
+  perSystem =
+    { pkgs, ... }:
+    let
+      # 一条 check = 名字 + 缺口表：全绿产出一个 ok 文件，否则把全部缺口写进日志并 exit 1。
+      # 失败仍是"红了的 check"（有名字、有日志），而不是把整棵 flake 求值打挂。
+      mkCheck =
+        name: gaps:
+        pkgs.runCommand "${name}.check" { } (
+          if gaps == [ ] then
+            "echo '${name}: 全部通过' > $out"
+          else
+            ''
+              printf '%s 缺口 %s 项：\n' '${name}' ${toString (builtins.length gaps)} >&2
+              printf '  - %s\n' ${lib.escapeShellArgs gaps} >&2
+              exit 1
+            ''
+        );
+    in
+    {
+      checks = {
+        ai8-close = pkgs.callPackage ../../packages/ai8-close/tests { };
+        host-baseline = mkCheck "host-baseline" hostGaps;
+        substituters-in-sync = mkCheck "substituters-in-sync" (substituterParserGaps ++ substituterGaps);
+      };
+    };
 }
