@@ -12,6 +12,7 @@
       searchUpKey = "$terminfo[kcuu1]";
       searchDownKey = "$terminfo[kcud1]";
     };
+    shellAliases.clear = "printf '\\e[H\\e[3J'";
     setOptions = [
       "HIST_IGNORE_ALL_DUPS"
       "SHARE_HISTORY"
