@@ -146,8 +146,7 @@ let
       '';
       meta = {
         description = "DXVK ${dxvk64.version}（已打 3ds Max 线框档流输出补丁，仅供 wine-3dsmax）";
-        homepage = "https://github.com/doitsujin/dxvk";
-        license = prev.lib.licenses.zlib;
+        inherit (dxvk64.meta) homepage license;
         platforms = [ "x86_64-linux" ];
       };
     };
