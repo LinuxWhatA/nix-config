@@ -7,7 +7,7 @@
 #       运行时要求标准 FHS 根：launcher 的 ELF interpreter 是 /lib64/ld-linux-x86-64.so.2；
 #       内置 adb / hdc / go-ios / iphone-control 二进制同样是 glibc 动态链接的预编译产物；
 #       JavaFX(GTK3) + JRE AWT(X11) + JavaCPP/FFmpeg 原生库链了 X11/GL/Wayland/PulseAudio 等
-#       一堆系统库。NixOS 无 FHS 布局 → 用 buildFHSEnv 供齐（同 tracedraw/pdfcraft 的 AppImage
+#       一堆系统库。NixOS 无 FHS 布局 → 用 buildFHSEnv 供齐（同 tracedraw/pdfcraft 的 FHS
 #       处理思路）。设备侧工具链（adb/hdc/go-ios/iphone-control/scrcpy-server）压在内置 jar 里，
 #       首次启动时解到 ~/.uniscrcpy/ 再执行，故 store 只读不影响它们。
 # 取舍：不重编译——源码是 Maven+JavaFX21+JavaCPP(FFmpeg)，用 Nix 重建要拖 Java/Maven/JavaCPP
@@ -62,7 +62,8 @@ let
 in
 buildFHSEnv {
   inherit pname version;
-  # AppImage 的 FHS 库集合已覆盖 JavaFX/JRE/FFmpeg 所需的 X11/GTK3/GL/Wayland/音频/字体栈
+  # appimageTools.defaultFhsEnvArgs 的库集合已覆盖 JavaFX/JRE/FFmpeg 所需的
+  # X11/GTK3/GL/Wayland/音频/字体栈
   inherit (appimageTools.defaultFhsEnvArgs) targetPkgs multiPkgs;
   # 用绝对 store 路径作入口：bwrap 以 --ro-bind /nix/store 挂载，launcher 的 /proc/self/exe
   # 相对解析仍落在同一 store 树内，lib/app 与 lib/runtime 均能找到。

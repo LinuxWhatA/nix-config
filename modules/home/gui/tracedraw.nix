@@ -49,8 +49,8 @@
     # 显式打开，下面这些关联才真正写入。
     mimeApps.enable = true;
     mimeApps.defaultApplications = {
-      # .cdr 的真实 MIME 是 application/vnd.corel-draw；desktop 的 canonical 由包内
-      # desktop-file-edit 补齐（上游只写 application/x-cdr 历史别名），见 packages/tracedraw
+      # .cdr 的真实 MIME 是 application/vnd.corel-draw；包内 desktop 条目已含 canonical 类型，
+      # 见 packages/tracedraw
       "application/vnd.corel-draw" = [ "tracedraw.desktop" ];
     };
   };
