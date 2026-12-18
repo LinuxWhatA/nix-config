@@ -272,11 +272,9 @@ AGENTS 宣称"任意深度、无同名冲突"——这条承诺目前无人校�
     security/swap；将来往 `base/` 加文件，wsl 自动拿到、test 自动拿不到，两者都不报错。
     建议给 test 一个显式 `base.minimal` bundle，或让 test 用 `base.default` + 逐项关闭。
 
-19. ⏳ **`packages.nix` 把内部 helper 漏进 flake packages**
-    `modules/flake/packages.nix:7-9`：packages 面 = overlay 的 attrNames ∩ pkgs，实测
-    `.#cgroupRun` 存在，而它只是 `overlays/default.nix:63,155` 里给 `withCgroupRun` 用的内部
-    wrapper，不是 `packages/` 里的包。与 AGENTS"packages/ 是 flake packages 唯一来源"不一致。
-    建议以 `builtins.readDir ../packages` 的目录名为白名单，或把 helper 放在 `let` 不 `inherit` 出去。
+19. ✅ **`packages.nix` 只暴露 `packages/` 目录下的包**
+    已改为按 `packages/` 下的目录名（且含 `default.nix`）白名单暴露包；overlay 里的
+    `cgroupRun`、`proton-run` 等 helper 不再进入 flake packages 输出。
 
 20. ✅ **`ca-derivations` 无对应需求，`warn-dirty = false` 关掉了唯一的坑提示**
     `modules/nixos/base/nix.nix:27,34`：仓库没有任何 CA 推导，开这个实验特性只带来行为差异；

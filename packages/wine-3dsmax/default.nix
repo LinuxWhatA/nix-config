@@ -239,6 +239,8 @@ stdenvNoCC.mkDerivation {
     install -m644 ${./procscan.sh} $out/share/wine-3dsmax/scripts/procscan.sh
     # shebang 留给 env：包装入口已把 python3 放进 PATH，不必把 python3 钉进闭包
     install -m755 ${./patch-qtwebengine.py} $out/share/wine-3dsmax/scripts/patch-qtwebengine.py
+    install -m755 ${./ms-encoding.py} $out/share/wine-3dsmax/scripts/ms-encoding.py
+    install -m755 ${./mse2ms.py} $out/share/wine-3dsmax/scripts/mse2ms.py
     patchShebangs $out/share/wine-3dsmax/scripts/{setup-runtimes,set-ui-language,set-dpi,set-privacy-consent,setup-webview2}.sh
 
     install -m755 ${./wine-3dsmax.sh} $out/bin/wine-3dsmax

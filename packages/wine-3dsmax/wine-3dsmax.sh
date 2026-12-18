@@ -52,6 +52,12 @@ usage() {
   adsk-url-handler <url>           浏览器回调转发
   patch-qtwebengine [--rva <hex>]  把 Qt6WebEngineCore.dll 里那条 VirtualProtect 旧保护检查的
                                    INT3 改成 NOP（先备份，已打过则跳过）
+  ms-encoding <路径…>              检测 .ms/.mse 编码；GBK 的 .ms 须转 UTF-8 BOM
+  mse2ms [--force] <file.mse> [out.ms]
+                                   解密；默认拒绝覆盖已有输出
+  mse2ms -d <目录> [--force]       批量解密；默认拒绝覆盖已有 .ms
+  mse2ms -e <file.ms> [out.mse] [--force]
+                                   重加密（版本 1/MODE 3）
   --help                           显示本帮助
 
   MAXSRC 默认 ~/3dsmax-setup，WINEPREFIX 默认 ~/.wine-3dsmax；
@@ -113,6 +119,14 @@ case "${1:-}" in
   patch-qtwebengine)
     shift
     exec "$MAX_REPO/scripts/patch-qtwebengine.py" "$@"
+    ;;
+  ms-encoding)
+    shift
+    exec "$MAX_REPO/scripts/ms-encoding.py" "$@"
+    ;;
+  mse2ms)
+    shift
+    exec "$MAX_REPO/scripts/mse2ms.py" "$@"
     ;;
   *)
     for stage in "${stages[@]}"; do

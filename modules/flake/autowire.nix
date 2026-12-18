@@ -1,6 +1,8 @@
 # 接线（wiring）：扫描目录生成 flake outputs，并把低层模块收集到顶层 config 的
 # nixosModules / homeModules（dendritic 装配点，主机从 config 引用）。
-# 各目录 → output 的映射是仓库级约定，见 AGENTS.md「接线机制」，不在此重复以免两处漂移。
+# 约定：hosts/<host>/default.nix -> nixosConfigurations.<host>；modules/{nixos,home}/... ->
+# nixosModules/homeModules 嵌套树（default.nix 为 .default）；overlays/<name>.nix -> overlays.<name>；
+# packages/<name>/default.nix 由 packages.nix 按 packages/ 目录暴露，不在这里生成。
 {
   self,
   inputs,

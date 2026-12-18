@@ -83,6 +83,10 @@ python3 mse2ms.py -d <目录>
 支持加密版本：版本 0（首字节非 `0x43`，MODE=1）与版本 1（首字节 `0x43`，MODE=3）。
 本插件全部 `.mse` 为版本 1 / MODE 3（首字节 `43 03 00 00 00 ...`）。
 
+> 现状：仓库内实现为 `packages/wine-3dsmax/{ms-encoding,mse2ms}.py`，经 `wine-3dsmax ms-encoding` /
+> `wine-3dsmax mse2ms` 调用；支持 `-e` 重加密与 `--force`，默认拒绝覆盖已有输出，测试见
+> `packages/wine-3dsmax/tests/test_tools.py`。下文及附录 A 保留 2026-11-18 的原始用法与源码作历史记录。
+
 ## 5. 已执行操作（2026-11-18）
 
 1. **备份**全部 218 个文件（131 `.ms` + 87 `.mse`）→ `/tmp/opencode/restore/`（用户另有备份）。

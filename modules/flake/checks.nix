@@ -291,6 +291,79 @@ let
       [
         "flake.nix 里没定位到 substituters 块（该块须以 \"substituters = [\" 开头，缩进不限）；config.nix 现为 ${fmt config.nixSubstituters}"
       ];
+
+  # 仓库级硬约束：能被检查的规则都落到这里，说明文字删除后约束仍在。
+  # 只查“静默发生”的偏差，不占位风格与命名。
+  repoPolicyGaps =
+    let
+      nixFilesUnder =
+        dir:
+        let
+          entries = builtins.readDir dir;
+        in
+        lib.concatMap (
+          name:
+          let
+            path = "${dir}/${name}";
+            type = entries.${name};
+          in
+          if type == "directory" then nixFilesUnder path else lib.optional (lib.hasSuffix ".nix" name) path
+        ) (builtins.attrNames entries);
+
+      sourceFiles = lib.concatMap nixFilesUnder [
+        "${self}/modules"
+        "${self}/hosts"
+        "${self}/overlays"
+        "${self}/packages"
+      ];
+
+      hardwareConfigs = map (h: "${self}/hosts/${h}/hardware-configuration.nix") (
+        builtins.attrNames (builtins.readDir "${self}/hosts")
+      );
+
+      # 用户身份的唯一真相在根 config.nix；其它 Nix 文件再写死用户名/家目录会切断换用户能力。
+      # 启发式：只抓 "/home/<me>" 与带引号的 "<me>"，注释中出现也会命中，且
+      # `users.users.<me>` 这类属性路径形式不覆盖；它只作兜底提醒，不追求完备。
+      hardcodedIdentity = lib.filter (
+        p:
+        let
+          text = builtins.readFile p;
+        in
+        lib.hasInfix "/home/${me}" text || lib.hasInfix ''"${me}"'' text
+      ) sourceFiles;
+
+      generatedHardware = lib.filter (
+        p:
+        let
+          text = if builtins.pathExists p then builtins.readFile p else "";
+        in
+        lib.hasInfix "Do not modify this file!" text && lib.hasInfix "nixos-generate-config" text
+      ) hardwareConfigs;
+
+      packageEntries = builtins.readDir "${self}/packages";
+      packageDirs = lib.filter (n: packageEntries.${n} == "directory") (
+        builtins.attrNames packageEntries
+      );
+      strayPackageEntries = lib.filter (n: packageEntries.${n} != "directory") (
+        builtins.attrNames packageEntries
+      );
+      missingPackageDefault = lib.filter (
+        n: !builtins.pathExists "${self}/packages/${n}/default.nix"
+      ) packageDirs;
+    in
+    lib.optional (builtins.pathExists "${self}/lib") "出现顶层 lib/：小工具放 overlays/default.nix"
+    ++ lib.optionals (generatedHardware != [ ]) [
+      "hardware-configuration.nix 含 nixos-generate-config 生成头（应手写 + disko）：${lib.concatStringsSep "、" generatedHardware}"
+    ]
+    ++ lib.optionals (hardcodedIdentity != [ ]) [
+      "非 config.nix 文件硬编码用户身份：${lib.concatStringsSep "、" hardcodedIdentity}"
+    ]
+    ++ lib.optionals (missingPackageDefault != [ ]) [
+      "packages/ 下缺 default.nix：${lib.concatStringsSep "、" missingPackageDefault}"
+    ]
+    ++ lib.optionals (strayPackageEntries != [ ]) [
+      "packages/ 下有非目录条目：${lib.concatStringsSep "、" strayPackageEntries}"
+    ];
 in
 {
   perSystem =
@@ -315,7 +388,15 @@ in
       checks = {
         ai8-close = pkgs.callPackage ../../packages/ai8-close/tests { };
         host-baseline = mkCheck "host-baseline" hostGaps;
+        repo-policy = mkCheck "repo-policy" repoPolicyGaps;
+        # treefmt-nix 的 statix 集成只执行 statix fix，repeated_keys 等不可自动修项
+        # 不会让 treefmt 失败；这里保留全仓 check 作为门禁。
+        statix = pkgs.runCommand "statix.check" { nativeBuildInputs = [ pkgs.statix ]; } ''
+          statix check ${self}
+          touch $out
+        '';
         substituters-in-sync = mkCheck "substituters-in-sync" (substituterParserGaps ++ substituterGaps);
+        wine-3dsmax-tools = pkgs.callPackage ../../packages/wine-3dsmax/tests { };
       };
     };
 }

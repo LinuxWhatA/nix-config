@@ -166,12 +166,17 @@ let
       inherit (final) winapps;
     };
   };
+  packageEntries = builtins.readDir ../packages;
+  packageNames = builtins.filter (
+    name:
+    packageEntries.${name} == "directory" && builtins.pathExists "${../packages}/${name}/default.nix"
+  ) (builtins.attrNames packageEntries);
 in
 (builtins.listToAttrs (
   map (name: {
     inherit name;
     value = prev.callPackage ../packages/${name} (packageArgs.${name} or { });
-  }) (builtins.attrNames (builtins.readDir ../packages))
+  }) packageNames
 ))
 // {
   # 目录名带连字符，callPackage 遍历给出的是 merge-json；对外仍用驼峰别名
