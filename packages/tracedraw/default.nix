@@ -61,6 +61,8 @@ buildFHSEnv {
   executableName = "tracedraw";
   nativeBuildInputs = [ makeWrapper ];
   extraInstallCommands = ''
+    # tar 布局若变化（多了外层目录），fetchzip 与安装仍会成功；这里提前失败，避免运行期 exec 不到。
+    test -x ${contents}/tracedraw && test -x ${contents}/tracedraw-cli
     # bwrap launcher 藏成隐藏名，两个入口各包一层：GUI 侧 --unset 清掉可能从父 shell 泄漏来的
     # TRACEDRAW_ENTRY，CLI 侧 --set 显式设上；CLI 直连 bwrap、不经过 GUI 的 unset 层，互不干扰。
     mv $out/bin/tracedraw $out/bin/.tracedraw-bwrap

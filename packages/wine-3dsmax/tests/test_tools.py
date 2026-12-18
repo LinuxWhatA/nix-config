@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import os
 import struct
 import subprocess
 import sys
@@ -42,6 +43,20 @@ def main():
     else:
         raise AssertionError("非 MODE 3 加密应明确拒绝")
 
+    try:
+        mse.encrypt_mse(b"ab\xffcd")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("源码含 0xFF 应拒绝（0xFF 是终止符）")
+
+    try:
+        mse.decrypt(mse.encrypt_mse(source, key_field=1, tmp=2)[:-1])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("缺少 0xFF 终止符应报错")
+
     # 固定随机源后，加密结果也应是确定的（不仅依赖自解密往返）。
     orig_urandom = mse.os.urandom
     mse.os.urandom = lambda n: bytes(n)
@@ -65,6 +80,13 @@ def main():
     key = (key * 0x343FD + 0x269EC3) & 0xFFFFFFFF
     body.append((0xFF ^ ((key >> 16) & 0x7FFF)) & 0xFF)
     assert mse.decrypt(bytes(body)) == source0
+
+    try:
+        mse.decrypt(bytes(body[:-1]))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("版本 0 缺少 0xFF 终止符应报错")
 
     # 非 MODE 3 的解密分支（固定输入，期望值由参考实现生成）。
     mode_cases = [
@@ -94,6 +116,8 @@ def main():
     assert enc.detect(b"abc")[0] == "ASCII (纯英文)"
     assert enc.detect("中文".encode())[0] == "UTF-8 (无 BOM)"
     assert enc.detect("中文".encode("gbk"))[0].startswith("GBK")
+    assert enc.detect(b"\xff\xfe\x00\x00a\x00\x00\x00")[0] == "UTF-32"
+    assert enc.detect(b"\x00\x00\xfe\xffa\x00\x00\x00")[0] == "UTF-32"
 
     with tempfile.TemporaryDirectory() as td:
         tdp = Path(td)
@@ -141,6 +165,92 @@ def main():
             capture_output=True,
         ).returncode
         assert rc == 0 and mse.decrypt(out_mse.read_bytes()) == source
+
+        # 符号链接与悬空链接都拒绝写入，避免写穿链接或绕过覆盖保护。
+        target = tdp / "target.bin"
+        target.write_bytes(b"KEEP-TARGET")
+        link = tdp / "link.mse"
+        link.symlink_to(target)
+        rc = subprocess.run(
+            [
+                sys.executable,
+                str(base / "mse2ms.py"),
+                "-e",
+                str(src_ms),
+                str(link),
+                "--force",
+            ],
+            check=False,
+            capture_output=True,
+        ).returncode
+        assert rc != 0 and target.read_bytes() == b"KEEP-TARGET" and link.is_symlink()
+
+        dangling = tdp / "dangling.mse"
+        dangling.symlink_to(tdp / "no-such")
+        rc = subprocess.run(
+            [sys.executable, str(base / "mse2ms.py"), "-e", str(src_ms), str(dangling)],
+            check=False,
+            capture_output=True,
+        ).returncode
+        assert rc != 0 and not (tdp / "no-such").exists()
+
+        # -e 默认输出名与源相同（same.mse）时必须拒绝，不能把源覆盖成二次加密。
+        same = tdp / "same.mse"
+        same.write_bytes(cipher)
+        rc = subprocess.run(
+            [sys.executable, str(base / "mse2ms.py"), "-e", str(same), "--force"],
+            check=False,
+            capture_output=True,
+        ).returncode
+        assert rc != 0 and same.read_bytes() == cipher
+
+        # mkstemp 固定 0600：覆盖时保留普通权限位，新建按 umask。
+        forced = tdp / "forced.mse"
+        forced.write_bytes(b"old")
+        os.chmod(forced, 0o640)
+        rc = subprocess.run(
+            [
+                sys.executable,
+                str(base / "mse2ms.py"),
+                "-e",
+                str(src_ms),
+                str(forced),
+                "--force",
+            ],
+            check=False,
+            capture_output=True,
+        ).returncode
+        assert rc == 0 and (forced.stat().st_mode & 0o777) == 0o640
+        # setuid 不继承；沙箱里 chmod setuid 会 EPERM，能设才断言。
+        special = tdp / "special.mse"
+        special.write_bytes(b"old")
+        try:
+            os.chmod(special, 0o4755)
+        except PermissionError:
+            pass
+        else:
+            rc = subprocess.run(
+                [
+                    sys.executable,
+                    str(base / "mse2ms.py"),
+                    "-e",
+                    str(src_ms),
+                    str(special),
+                    "--force",
+                ],
+                check=False,
+                capture_output=True,
+            ).returncode
+            assert rc == 0 and (special.stat().st_mode & 0o7777) == 0o755
+        fresh = tdp / "fresh.mse"
+        rc = subprocess.run(
+            [sys.executable, str(base / "mse2ms.py"), "-e", str(src_ms), str(fresh)],
+            check=False,
+            capture_output=True,
+        ).returncode
+        umask = os.umask(0)
+        os.umask(umask)
+        assert rc == 0 and (fresh.stat().st_mode & 0o777) == (0o666 & ~umask)
 
         # ms-encoding 退出码。
         rc = subprocess.run(

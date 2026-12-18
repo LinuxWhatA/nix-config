@@ -45,8 +45,13 @@
   # MinIME 只把本项目自己的程序打进 Nix 包；腾讯的引擎、词库与模型由用户运行
   # minime-fetch（或「MinIME 设置」首次引导）下载到 ~/.local/share/minime/official。
   # 三个用户服务在系统级声明：engined 随 default.target 启动，缺文件时以退出码 2
-  # 停止（RestartPreventExitStatus）；netd 默认不联网，只监听本地控制 socket；
-  # asrd 由 socket 按需拉起，不在平时常驻。
+  # 停止（RestartPreventExitStatus）；netd 默认不联网（总开关 Enabled=False），打开后
+  # 剪贴板文本默认同步（走会话接口），UserDictSync/ImageSync 经腾讯云 COS，CloudInput
+  # 把拼音发到服务器；模块不替用户改这个开关。asrd 由 socket 按需拉起，不在平时常驻。
+  # 单元内容与包内 share/systemd/user 的单元保持一致；上游升级改单元时需同步两处。
+  # 卸载：minime-uninstall 会尝试 disable 用户单元，但 NixOS 的单元由本模块声明且
+  # ExecStart 引用 pkgs.minime；仅从 environment.systemPackages/addons 移除不会停自启，
+  # 需移除模块导入或覆盖/禁用这些单元。
   systemd.user = {
     services = {
       minime-engined = {

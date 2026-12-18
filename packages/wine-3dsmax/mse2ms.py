@@ -7,8 +7,10 @@
 """
 
 import os
+import stat
 import struct
 import sys
+import tempfile
 
 MASK32 = 0xFFFFFFFF
 
@@ -32,9 +34,9 @@ def decrypt(data: bytes) -> bytes:
             ret = (key >> 16) & 0x7FFF
             plain = (byte ^ ret) & 0xFF
             if plain == 0xFF:
-                break
+                return bytes(out)
             out.append(plain)
-        return bytes(out)
+        raise ValueError("缺少 0xFF 终止符，文件可能截断")
     if len(data) < 13:
         raise ValueError("版本 1 头被截断")
     mode, key, tmp = struct.unpack_from("<III", data, 1)
@@ -59,6 +61,7 @@ def decrypt(data: bytes) -> bytes:
     if mode in (0, 2):
         return data[pos:]
     out = bytearray()
+    terminated = False
     for byte in data[pos:]:
         _key, ret = rand(mode)
         if mode == 3:
@@ -67,6 +70,7 @@ def decrypt(data: bytes) -> bytes:
             byte ^= ret
             byte &= 0xFF
             if byte == 0xFF:
+                terminated = True
                 break
             out.append(byte)
             signed = byte | (-0x100) if byte & 0x80 else byte
@@ -75,8 +79,12 @@ def decrypt(data: bytes) -> bytes:
             byte ^= ret
             byte &= 0xFF
             if byte == 0xFF:
+                terminated = True
                 break
             out.append(byte)
+    if not terminated and mode == 3:
+        # MODE 1/4 无真实样本，保留旧行为；MODE 3 是实际使用的模式，截断必须报错。
+        raise ValueError("缺少 0xFF 终止符，文件可能截断")
     return bytes(out)
 
 
@@ -88,6 +96,10 @@ def encrypt_mse(
 ) -> bytes:
     if mode != 3:
         raise ValueError("encrypt_mse 当前只实现版本 1 / MODE 3")
+    if b"\xff" in source:
+        raise ValueError(
+            "源码含 0xFF 字节：0xFF 是明文终止符（解密后为 0xFF），无法无损加密"
+        )
     if key_field is None:
         key_field = int.from_bytes(os.urandom(4), "little")
     if tmp is None:
@@ -116,12 +128,37 @@ def encrypt_mse(
 
 
 def _write_output(src: str, dst: str, out: bytes, force: bool) -> bytes:
-    if os.path.exists(dst) and not force:
-        raise FileExistsError(f"目标已存在：{dst}（源 {src}，使用 --force 覆盖）")
+    if os.path.realpath(src) == os.path.realpath(dst):
+        raise OSError(f"输入与输出相同，拒绝覆盖源文件：{src}")
+    if os.path.lexists(dst):
+        if os.path.islink(dst):
+            raise OSError(f"目标是符号链接，拒绝写入：{dst}（源 {src}）")
+        if not force:
+            raise FileExistsError(f"目标已存在：{dst}（源 {src}，使用 --force 覆盖）")
+    tmp = None
     try:
-        with open(dst, "wb") as fh:
+        fd, tmp = tempfile.mkstemp(
+            dir=os.path.dirname(os.path.abspath(dst)), prefix=".mse2ms-", suffix=".tmp"
+        )
+        with os.fdopen(fd, "wb") as fh:
             fh.write(out)
+            fh.flush()
+            os.fsync(fh.fileno())
+        # mkstemp 固定 0600；只沿用旧文件的普通权限位（不继承 setuid/setgid/sticky），
+        # 新文件按 umask。原子替换不保留属主、xattr 与 ACL，这对日常用户文件可接受。
+        if os.path.exists(dst):
+            os.chmod(tmp, stat.S_IMODE(os.stat(dst).st_mode) & 0o777)
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            os.chmod(tmp, 0o666 & ~umask)
+        os.replace(tmp, dst)
     except OSError as exc:
+        if tmp is not None and os.path.lexists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
         raise OSError(f"写入 {dst}（源 {src}）失败: {exc}") from exc
     return out
 

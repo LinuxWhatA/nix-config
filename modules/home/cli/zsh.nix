@@ -12,7 +12,8 @@
       searchUpKey = "$terminfo[kcuu1]";
       searchDownKey = "$terminfo[kcud1]";
     };
-    shellAliases.clear = "printf '\\e[H\\e[3J'";
+    # ED 3 只清回滚，ED 2 才清屏；kitty 的 clear 是 \E[H\E[2J，别名两者都发。
+    shellAliases.clear = "printf '\\e[H\\e[2J\\e[3J'";
     setOptions = [
       "HIST_IGNORE_ALL_DUPS"
       "SHARE_HISTORY"

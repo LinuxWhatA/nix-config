@@ -14,17 +14,17 @@
 | 四台主机 `toplevel.drvPath` 求值 | naix / redmi / test / wsl 全部通过 |
 | `checks.host-baseline` | 实际构建通过（0 缺口） |
 | `checks.substituters-in-sync` | 通过 |
-| `checks.treefmt` | 通过（nixfmt + statix + deadnix） |
+| `checks.treefmt` | 通过（nixfmt + statix + deadnix + ruff） |
 | `nixfmt --check` 全仓 | 无差异 |
 | `deadnix --edit`（仓库参数） | 无发现 |
-| `statix check modules` | 修改前 2 处 `repeated_keys`；**已合并清零**。但 `statix check` 仍未进门禁（P1-3 未完成） |
-| `nix flake show` | 4 hosts / 32 packages / 3 checks / 1 overlay |
+| `statix check .` | 修改前 2 处 `repeated_keys`；**已合并清零**，并已加入 `checks.statix`（全仓，P1-3 完成） |
+| `nix flake show` | 4 hosts / 26 packages / 7 checks / 1 overlay |
 | 模块引用图统计 | **16 个 NixOS 模块零引用**（见 P1-2） |
 | `wsl.services.displayManager.sessionPackages` | `[]`，但 `greetd.enable = true`、`pipewire/keyring = true`、`bluetooth = false` |
 | `redmi` 的 `services.openssh.hostKeys` | 修改前只剩 1 项；现为 3 项（rsa/ed25519/mldsa44） |
 | `/dev/disk/by-diskseq/1` | 修改前实测指向 `nvme0n1`（loop 占 2..9）；现已换 by-id |
 
-技术底子很硬：四台主机都能求值、三个 check 全绿、格式与死代码零问题，注释密度和理解深度明显
+技术底子很硬：四台主机都能求值、checks 全绿、格式与死代码零问题，注释密度和理解深度明显
 高于社区平均水平。问题集中在**门禁覆盖不到的盲区**、**少数覆盖上游默认值的地方**和**几处硬编码**，
 不是架构问题。
 
@@ -104,7 +104,7 @@ labwc 的 wsl 主机没有导入它，与 `wslg.nix` 文件头"须与 desktop.la
   2. 把它们挂到 `hosts/test`（它已是测试箱），每台"可选"主机一行；
   3. 或在 README 模块表里区分"在用/备用"，并注明备用模块不参与门禁。
 
-### P1-3 statix 警告不进门禁 {◐ 部分修：警告已清零，门禁仍缺}
+### P1-3 statix 警告不进门禁 {✅ 已修：警告已清零，checks.statix 已加}
 
 `modules/flake/treefmt.nix:12` 启用了 statix，但 treefmt-nix 的 statix 集成执行 `statix fix`，
 只修可自动修复项；`repeated_keys` 既不修也不报。修改前实测稳定报 2 处，现已合并清零：
@@ -115,7 +115,7 @@ labwc 的 wsl 主机没有导入它，与 `wslg.nix` 文件头"须与 desktop.la
 - 建议：两处合并成一个 attrset（顺手清零），并把 `statix check` 加进 checks：
   ```nix
   flake.checks.x86_64-linux.statix = pkgs.runCommand "statix.check" { } ''
-    ${lib.getExe pkgs.statix} check ${self}/modules && touch $out
+    ${lib.getExe pkgs.statix} check ${self} && touch $out
   '';
   ```
 
@@ -274,7 +274,7 @@ AGENTS 宣称"任意深度、无同名冲突"——这条承诺目前无人校�
 
 19. ✅ **`packages.nix` 只暴露 `packages/` 目录下的包**
     已改为按 `packages/` 下的目录名（且含 `default.nix`）白名单暴露包；overlay 里的
-    `cgroupRun`、`proton-run` 等 helper 不再进入 flake packages 输出。
+    `cgroupRun`、`proton-run`、`vscode`、`wpsoffice-cn`、`nix-alien`、`winapps` 等不再进入 flake packages 输出。
 
 20. ✅ **`ca-derivations` 无对应需求，`warn-dirty = false` 关掉了唯一的坑提示**
     `modules/nixos/base/nix.nix:27,34`：仓库没有任何 CA 推导，开这个实验特性只带来行为差异；
@@ -333,7 +333,7 @@ AGENTS 宣称"任意深度、无同名冲突"——这条承诺目前无人校�
 ## 七、做得对的地方（不要改）
 
 - `autowire.nix` 的 `scanTree` 保留目录结构、`default.nix` 映射为 `.default`、主机从
-  `flake.config.nixosModules.*` 引用——这是本仓的架构选择，且 AGENTS 写清了"已否决 Dendritic"的
+  `flake.config.nixosModules.*` 引用——这是本仓的架构选择，且 AGENTS 写清了"已否决 Dendritic 单 class"的
   理由，比盲目跟随社区趋势更稳（P1-6 的冲突断言已补）。
 - `checks.nix` 的"条件式不变量"与 `tryEval` 处理未赋值 option 的写法，是正确的断言工程；
   `substituters-in-sync` 这种"同一数据两处必须一致"的门禁在社区配置里很少见，还能报"同项不同序"。
@@ -355,7 +355,7 @@ AGENTS 宣称"任意深度、无同名冲突"——这条承诺目前无人校�
 
 ## 八、建议落地顺序（含执行状态）
 
-1. `statix` 两处合并 + 把 `statix check` 加进 checks（P1-3）→ ✅ 合并完成；⏳ 门禁未加。
+1. `statix` 两处合并 + 把 `statix check` 加进 checks（P1-3）→ ✅ 合并完成；✅ `checks.statix` 已加。
 2. `checks.nix` 的 `graphical` 判据补 greetd、拆出蓝牙（P1-1）→ ⏳ 未做（用户暂缓 checks）。
 3. `openssh.nix` 的 hostKeys 补回三项、`GatewayPorts` 回默认、`enable` 下沉（P1-4、P2-8/9）→ ✅ 完成。
 4. `autowire.nix` 加同名键断言（P1-6）、`readDir` 统一后缀过滤（P2-1）→ ✅ 完成。
@@ -371,7 +371,7 @@ nix eval --raw .#nixosConfigurations.naix.config.system.build.toplevel.drvPath
 nix build --no-link .#checks.x86_64-linux.host-baseline .#checks.x86_64-linux.substituters-in-sync
 nix build --no-link .#checks.x86_64-linux.treefmt
 nixfmt --check $(find modules -name '*.nix')
-statix check modules            # 0 处（修改前 2 处）
+statix check .                  # 0 处（修改前 2 处）
 nix run nixpkgs#deadnix -- --no-lambda-arg --no-lambda-pattern-names modules
 nix eval --json .#nixosConfigurations.wsl.config.services.displayManager.sessionPackages   # []
 nix eval --json .#nixosConfigurations.redmi.config.services.openssh.hostKeys              # 3 项
@@ -405,7 +405,7 @@ nix flake show --json | jq '.checks, .packages | keys'
 | P2-21 config | `config.nix` 的四个 me.* 选项与 `nixSubstituters`/`pkgsArgs` 补中文 description/example | 求值通过 |
 
 验证结果：四台主机 `toplevel.drvPath` 全部通过；`host-baseline`、`substituters-in-sync`、`treefmt`
-三个 check 全绿；`nixfmt --check` 无差异；`deadnix` 无发现；`statix check` 0 警告。
+及新增的 `repo-policy`/`statix` 等 checks 全绿；`nixfmt --check` 无差异；`deadnix` 无发现；`statix check` 0 警告。
 
 ## 十一、评审反馈修正（第二轮，2026-12-10）
 
@@ -420,9 +420,9 @@ nix flake show --json | jq '.checks, .packages | keys'
 
 留待后续（截至 2026-12-10）：
 
-- **未修**：P1-1（checks 判据）、P1-2（零引用模块求值覆盖）、P1-3 的 statix check 门禁、
+- **未修**：P1-1（checks 判据）、P1-2（零引用模块求值覆盖）、
   P2-2（gui 黑名单）、P2-3（root source 用户 zshrc）、P2-4（口令哈希）、P2-5（boot.nix 超时注释）、
-  P2-17（checks.safe）、P2-18（test 手挑 base）、P2-19（packages helper 泄漏），以及 P3 中除
+  P2-17（checks.safe）、P2-18（test 手挑 base），以及 P3 中除
   locale/config description/statix/naix rec 之外的条目。
 - **暂存区里仍是行为变化的项**（用户只要求回退 vscode 与 rdp）：openssh `enable` 下沉（wsl 关 sshd）、
   `ca-derivations`/`warn-dirty` 删除、`i18n.defaultLocale` 改 `mkDefault`、输入法拆到

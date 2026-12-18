@@ -15,6 +15,8 @@ def detect(data: bytes) -> tuple[str, str]:
         return "空文件", "没有内容"
     if data[:3] == b"\xef\xbb\xbf":
         return "UTF-8 (BOM)", "MAXScript 最可靠：任何系统都按 UTF-8 正确解读"
+    if data[:4] in (b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff"):
+        return "UTF-32", "建议转 UTF-8 BOM"
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return "UTF-16", "建议转 UTF-8 BOM"
     try:

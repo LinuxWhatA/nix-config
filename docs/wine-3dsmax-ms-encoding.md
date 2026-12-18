@@ -55,7 +55,7 @@ python3 ms-encoding.py <文件或目录> [更多...]
 # 目录递归扫 *.ms / *.mse
 ```
 
-输出编码：`UTF-8 (BOM)` / `UTF-8 (无 BOM)` / `ASCII` / `GBK/GB2312` / `GB18030` / `加密脚本 (.mse)` / `未知`。
+输出编码：`UTF-8 (BOM)` / `UTF-8 (无 BOM)` / `ASCII` / `GBK/GB2312` / `GB18030` / `UTF-16` / `UTF-32` / `加密脚本 (.mse)` / `未知`。
 
 判定表（导入前怎么处理）：
 
@@ -65,6 +65,7 @@ python3 ms-encoding.py <文件或目录> [更多...]
 | `UTF-8 (无 BOM)` | ✅ 可导入；保险起见加 BOM |
 | `ASCII` | ✅ 直接导入 |
 | `GBK/GB2312`、`GB18030` | ⚠️ 必须转 UTF-8 BOM，否则乱码 |
+| `UTF-16`、`UTF-32` | ⚠️ 必须转 UTF-8 BOM，否则乱码 |
 | `加密脚本 (.mse)` | ⚠️ 编码已固化，需解密→转 UTF-8 BOM→重加密 |
 | `未知/混合` | ⚠️ 用编辑器另存为 UTF-8 BOM |
 
@@ -78,7 +79,9 @@ python3 mse2ms.py -d <目录>
 ```
 
 `mse2ms.py` 内含 `decrypt()` 与 `encrypt_mse()`，`encrypt_mse` 是 `decrypt` 的精确逆：
-`decrypt(encrypt_mse(src)) == src`（87/87 往返验证通过）。
+`decrypt(encrypt_mse(src)) == src`（87/87 往返验证通过；源码不能含 `0xFF`，它是明文终止符
+（解密后为 `0xFF`），`encrypt_mse` 会直接拒绝；`decrypt` 对版本 0 与 MODE 3 缺少终止符的输入
+会报错而不是静默截断，MODE 1/4 无真实样本仍保留旧行为）。
 
 支持加密版本：版本 0（首字节非 `0x43`，MODE=1）与版本 1（首字节 `0x43`，MODE=3）。
 本插件全部 `.mse` 为版本 1 / MODE 3（首字节 `43 03 00 00 00 ...`）。
