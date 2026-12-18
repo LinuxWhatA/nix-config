@@ -1,0 +1,50 @@
+--- a/scripts/minime-fetch
++++ b/scripts/minime-fetch
+@@ -384,12 +384,18 @@
+         say("提示：没有 systemctl，请自己启动 minime-engined")
+         return
+     user_unit = os.path.join(config_home(), "systemd", "user", "minime-engined.service")
+-    if os.path.lexists(user_unit) and os.path.lexists("/usr/lib/systemd/user/minime-engined.service"):
+-        say("提示：检测到开发期用户单元 %s 正在覆盖系统软件包服务；如已改用系统包，请删掉 ~/.config/systemd/user/minime-* 并运行 systemctl --user daemon-reload" % user_unit)
++    if os.path.lexists(user_unit) and (
++        os.path.lexists("/usr/lib/systemd/user/minime-engined.service")
++        or os.path.lexists("/etc/systemd/user/minime-engined.service")
++    ):
++        say("提示：检测到用户级单元 %s 正在覆盖系统服务；如已改用系统包，请删掉 ~/.config/systemd/user/minime-* 并运行 systemctl --user daemon-reload" % user_unit)
+     if (r := run(["systemctl", "--user", "cat", "minime-engined"])) is None or r.returncode != 0:
+         say("提示：没有找到 minime-engined 用户服务（MinIME 的软件包装好了吗？）")
+         return
+-    run(["systemctl", "--user", "enable", "minime-engined"])
++    # NixOS 的模块已在 /etc/systemd/user 声明并启用该单元；再 enable 会在
++    # ~/.config/systemd/user 留下指向当前 store 路径的链接，后续升级不会更新它。
++    if (r := run(["systemctl", "--user", "is-enabled", "minime-engined"])) is None or r.returncode != 0:
++        run(["systemctl", "--user", "enable", "minime-engined"])
+     r = run(["systemctl", "--user", "restart", "minime-engined"])
+     if r is not None and r.returncode == 0:
+         say("引擎服务：已启用并启动（minime-engined）")
+@@ -445,8 +451,23 @@
+
+
+ def setup_voice():
+-    if shutil.which("systemctl") and (r := run(["systemctl", "--user", "enable", "--now", "minime-asrd.socket"])) \
+-            and r.returncode == 0:
++    user_socket = os.path.join(config_home(), "systemd", "user", "minime-asrd.socket")
++    if os.path.lexists(user_socket) and (
++        os.path.lexists("/usr/lib/systemd/user/minime-asrd.socket")
++        or os.path.lexists("/etc/systemd/user/minime-asrd.socket")
++    ):
++        say("提示：检测到用户级单元 %s 正在覆盖系统服务；如已改用系统包，请删掉 ~/.config/systemd/user/minime-* 并运行 systemctl --user daemon-reload" % user_socket)
++    if not shutil.which("systemctl"):
++        say("提示：语音服务没能启用，运行 systemctl --user enable --now minime-asrd.socket")
++        return
++    # 同 setup_service：NixOS 已声明并启用 socket 时不要再 enable，避免用户级
++    # 单元链接遮蔽后续重建更新的系统单元。
++    r = run(["systemctl", "--user", "is-enabled", "minime-asrd.socket"])
++    if r is None or r.returncode != 0:
++        r = run(["systemctl", "--user", "enable", "--now", "minime-asrd.socket"])
++    else:
++        r = run(["systemctl", "--user", "start", "minime-asrd.socket"])
++    if r is not None and r.returncode == 0:
+         say("语音服务：已启用（按需启动，按住右 Alt 说话）")
+     else:
+         say("提示：语音服务没能启用，运行 systemctl --user enable --now minime-asrd.socket")

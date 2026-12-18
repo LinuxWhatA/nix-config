@@ -1,0 +1,25 @@
+diff --git a/asrd/Cargo.lock b/asrd/Cargo.lock
+index 1111111..2222222 100644
+--- a/asrd/Cargo.lock
++++ b/asrd/Cargo.lock
+@@ -217,7 +217,7 @@ dependencies = [
+ [[package]]
+ name = "wechat-asr-gpu"
+ version = "0.1.0"
+-source = "git+https://github.com/Enter-tainer/wechat-asr-gpu?rev=c97739b22a69a38c655b9036337c3d6d08f697d2#c97739b22a69a38c655b9036337c3d6d08f697d2"
++source = "git+https://github.com/naivekun/wechat-asr-gpu?rev=c97739b22a69a38c655b9036337c3d6d08f697d2#c97739b22a69a38c655b9036337c3d6d08f697d2"
+ dependencies = [
+  "anyhow",
+  "hound",
+diff --git a/asrd/Cargo.toml b/asrd/Cargo.toml
+index 3333333..4444444 100644
+--- a/asrd/Cargo.toml
++++ b/asrd/Cargo.toml
+@@ -12,7 +12,7 @@ path = "src/main.rs"
+
+ [dependencies]
+ # 微信输入法离线 ASR 的开源复刻（MIT）；只用 CPU 后端，不需要 CUDA
+-wechat-asr-gpu = { git = "https://github.com/Enter-tainer/wechat-asr-gpu", rev = "c97739b22a69a38c655b9036337c3d6d08f697d2", default-features = false }
++wechat-asr-gpu = { git = "https://github.com/naivekun/wechat-asr-gpu", rev = "c97739b22a69a38c655b9036337c3d6d08f697d2", default-features = false }
+ md-5 = "0.10"
+ hex = "0.4"

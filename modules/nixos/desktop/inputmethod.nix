@@ -23,7 +23,7 @@
         fcitx5-pinyin-custom-pinyin-dictionary
         fcitx5-material-color
         qt6Packages.fcitx5-chinese-addons
-        vtype-linux
+        minime
       ];
       settings.addons = {
         pinyin.globalSection.CloudPinyinEnabled = "True";
@@ -38,7 +38,60 @@
     };
   };
 
-  # addons 把包的 share 与 lib/fcitx5 接进 fcitx5-with-addons；wetype-setup/check/cloud、
-  # xclip 这些命令还需要包本身进 PATH。
-  environment.systemPackages = [ pkgs.vtype-linux ];
+  # addons 把包的 share 与 lib/fcitx5 接进 fcitx5-with-addons；minime-fetch/
+  # minime-settings 这些命令还需要包本身进 PATH。
+  environment.systemPackages = [ pkgs.minime ];
+
+  # MinIME 只把本项目自己的程序打进 Nix 包；腾讯的引擎、词库与模型由用户运行
+  # minime-fetch（或「MinIME 设置」首次引导）下载到 ~/.local/share/minime/official。
+  # 三个用户服务在系统级声明：engined 随 default.target 启动，缺文件时以退出码 2
+  # 停止（RestartPreventExitStatus）；netd 默认不联网，只监听本地控制 socket；
+  # asrd 由 socket 按需拉起，不在平时常驻。
+  systemd.user = {
+    services = {
+      minime-engined = {
+        description = "MinIME 输入法引擎";
+        after = [ "graphical-session-pre.target" ];
+        wantedBy = [ "default.target" ];
+        serviceConfig = {
+          ExecStart = "${pkgs.minime}/bin/minime-engined";
+          Restart = "on-failure";
+          RestartSec = 1;
+          RestartPreventExitStatus = 2;
+          NoNewPrivileges = true;
+        };
+      };
+      minime-netd = {
+        description = "MinIME 网络服务（跨设备同步，默认不联网）";
+        after = [ "graphical-session.target" ];
+        wantedBy = [ "default.target" ];
+        serviceConfig = {
+          ExecStart = "${pkgs.minime}/bin/minime-netd";
+          Restart = "on-failure";
+          RestartSec = 5;
+          NoNewPrivileges = true;
+        };
+      };
+      minime-asrd = {
+        description = "MinIME 离线语音（本地识别，不联网）";
+        requires = [ "minime-asrd.socket" ];
+        after = [
+          "graphical-session.target"
+          "pipewire.service"
+        ];
+        serviceConfig = {
+          ExecStart = "${pkgs.minime}/bin/minime-asrd";
+          Restart = "on-failure";
+          RestartSec = 5;
+          NoNewPrivileges = true;
+        };
+      };
+    };
+    sockets.minime-asrd = {
+      description = "MinIME 离线语音（按需启动）";
+      listenStreams = [ "%t/minime-asrd.sock" ];
+      wantedBy = [ "sockets.target" ];
+      socketConfig.SocketMode = "0600";
+    };
+  };
 }
