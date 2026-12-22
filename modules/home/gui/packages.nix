@@ -20,5 +20,7 @@
     pdfcraft
     photocraft
     trae
+    qoder
+    workbuddy
   ];
 }

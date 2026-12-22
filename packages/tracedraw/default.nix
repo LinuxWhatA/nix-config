@@ -18,12 +18,12 @@
 }:
 let
   pname = "tracedraw";
-  version = "0.61.1";
+  version = "0.63.0";
 
   # tar 顶层直接放两个二进制（无外层目录），故不能剥根
   contents = fetchzip {
     url = "https://github.com/tracedraw/tracedraw/releases/download/v${version}/tracedraw-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-jnXKewNXGIe/0vClfGGeUof6xCBKkwH6fJ4NvhbhDNE=";
+    hash = "sha256-PT1h1Dm0gDv6S/IjVXFbUi1bfna8LQaDC6+O78YVUF4=";
     stripRoot = false;
   };
 

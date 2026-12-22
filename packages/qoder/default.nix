@@ -24,6 +24,7 @@
   at-spi2-core,
   cairo,
   cups,
+  curl,
   dbus,
   expat,
   glib,
@@ -55,12 +56,12 @@
   xdg-utils,
 }:
 let
-  version = "0.6.9";
+  version = "0.6.11";
 
   src = fetchurl {
     name = "Qoder-CN-linux-amd64.deb";
     url = "https://static.qoder.com.cn/qoder-app/releases/${version}/Qoder-CN-linux-amd64.deb";
-    hash = "sha256-Z+XG7TSF81kFtxu3lRaxn+2boG9g6yjqguXQA+2+AqE=";
+    hash = "sha256-01BB96ZB5ZON08OAeLNSrtkHkgb+MEaglO6ST4lJmqk=";
   };
 in
 stdenv.mkDerivation {
@@ -80,6 +81,7 @@ stdenv.mkDerivation {
     at-spi2-core
     cairo
     cups
+    curl
     dbus
     expat
     glib
