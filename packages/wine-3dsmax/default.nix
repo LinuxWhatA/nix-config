@@ -276,7 +276,7 @@ stdenvNoCC.mkDerivation {
     license = with licenses; [
       mit
       lgpl21Plus
-      zlibLibpng
+      zlib
     ];
     mainProgram = "wine-3dsmax";
     platforms = [ "x86_64-linux" ];
