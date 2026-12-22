@@ -25,6 +25,9 @@
       "plymouth.nolog"
       "udev.log_level=3"
       "vt.global_cursor_default=0"
+      # s2idle 恢复期曾发生 rcu_sched_clock_irq 致命页错误，开启 panic 任务转储便于定位；
+      # 7.3 起该参数已标记 deprecated（等价 panic_sys_info=tasks），但回退 LTS 内核时仍有效
+      "panic_print=0x1"
     ];
     consoleLogLevel = 0;
   };
