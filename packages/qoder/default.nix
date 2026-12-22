@@ -2,8 +2,9 @@
 #
 # deb 没有 launcher 脚本，只有裸 Electron 二进制；二进制按 $ORIGIN 找同目录的
 # resources/ 与 libffmpeg.so，所以 payload 整体搬到 $out/share/qoder，再在 bin 下写
-# wrapper。deb 的 postinst 把命令装成 /usr/bin/qoder-cn，这里同时保留 qoder-cn 与
-# qoder 两个入口。
+# wrapper。deb 的 postinst 把命令装成 /usr/bin/qoder-cn，这里只保留 qoder-cn：
+# DSH 的 agents-anywhere 连接器会把 PATH 里的 `qoder` 当成 Qoder CLI，用
+# `qoder --version` 探测它，结果拉起桌面应用窗口；CLI 的入口名是 qodercli。
 #
 # xdg-utils 是 deb 声明的依赖，Electron 运行时靠 PATH 调 xdg-open，不能只靠构建环境。
 #
@@ -140,14 +141,13 @@ stdenv.mkDerivation {
     # desktop 的 Exec 是 deb 里写死的 /opt/Qoder-CN/qoder-cn；只换这段路径，
     # --open-file %U 与 MimeType/x-scheme-handler 都得原样保住。
     substituteInPlace $out/share/applications/qoder-cn.desktop \
-      --replace-fail "Exec=/opt/Qoder-CN/qoder-cn" "Exec=$out/bin/qoder"
+      --replace-fail "Exec=/opt/Qoder-CN/qoder-cn" "Exec=$out/bin/qoder-cn"
 
     # 某些 Electron 宿主（如 DSH 桌面）会把 ELECTRON_RUN_AS_NODE=1 传给子进程，
     # 那会让 qoder-cn 退化成 node 并立即退出；桌面应用不需要这个模式，wrapper 里清掉。
     makeWrapper $out/share/qoder/qoder-cn $out/bin/qoder-cn \
       --suffix PATH : ${lib.makeBinPath [ xdg-utils ]} \
       --unset ELECTRON_RUN_AS_NODE
-    ln -s qoder-cn $out/bin/qoder
 
     runHook postInstall
   '';
