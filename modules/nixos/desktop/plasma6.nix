@@ -85,7 +85,7 @@ in
                 "applications:org.kde.dolphin.desktop"
                 "applications:kitty.desktop"
                 "applications:firefox.desktop"
-                "applications:code.desktop"
+                "applications:winc.desktop"
               ];
             }
             "org.kde.plasma.marginsseparator" # 边距分隔线
