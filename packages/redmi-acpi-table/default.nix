@@ -33,7 +33,13 @@ stdenv.mkDerivation {
 
   buildPhase = ''
     runHook preBuild
-    patch -p0 < patch.diff
+    # 目标文件与 fuzz 都钉死：否则 patch 会按 +++ 名回退/模糊匹配，
+    # 改错文件时 iasl 仍会成功编译原始 dsdt.dsl
+    patch -p0 --batch --fuzz=0 dsdt.dsl < patch.diff
+    # 断言补丁确实落在编译输入上（OEM Revision 与 PPPB 两个改动点）
+    grep -qF 'DefinitionBlock ("", "DSDT", 1, "XMCC  ", "XMCC2108", 0x00000003)' dsdt.dsl
+    grep -qF 'Name (PPPB, Buffer (0x11){})' dsdt.dsl
+    grep -qF 'SSZE = 0x11' dsdt.dsl
     iasl -ve dsdt.dsl
     runHook postBuild
   '';

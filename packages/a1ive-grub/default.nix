@@ -18,7 +18,6 @@
   unifont,
   pkg-config,
   help2man,
-  buildPackages,
 }:
 
 let
@@ -88,8 +87,10 @@ stdenv.mkDerivation {
 
   postInstall = ''
     sed -i -e "/grub_target_cppflags=/ s|'.*'|' '|" $out/lib/grub/*/modinfo.sh
+    # configure 用 $SHELL（stdenv.shell，bash 而非 bash-interactive）写 modinfo.sh
+    # 的 shebang，这里显式换成运行期依赖的 bash；--replace-fail 防止目标漂移时静默失效
     substituteInPlace $out/lib/grub/*/modinfo.sh \
-      --replace ${buildPackages.bash} ${bash}/bin/bash
+      --replace-fail "#!${stdenv.shell}" "#!${bash}/bin/bash"
 
     cp -f $src/makepkg/arch/x64/builtin.txt $out/builtin.txt
     cp -f ${./bootmgfw.efi} $out/bootmgfw.efi

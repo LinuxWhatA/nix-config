@@ -151,7 +151,15 @@ def parse_keys(
                 key, BondKey(adapter_mac=adapter_mac, device_mac=_fmt_mac(v.name()))
             )
             if values_as_le:
-                bond.ltk_hex = bond.ltk_hex or v.value().hex().upper()
+                if bond.ltk_hex is None:
+                    raw = v.value()
+                    bond.ltk_hex = raw.hex().upper()
+                    # 旧版 LE 值只存 LTK 本身，没有 AuthReq/KeyLength/EDIV/ERand；
+                    # 按 BlueZ 旧式 LE 密钥语义补齐，避免格式化时 None 参与运算/输出
+                    bond.auth_req = 0
+                    bond.key_length = len(raw)
+                    bond.ediv = 0
+                    bond.erand = 0
             else:
                 bond.link_key_hex = v.value().hex().upper()
                 bond.link_key_type = link_key_type
