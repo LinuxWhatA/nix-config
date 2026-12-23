@@ -22,9 +22,12 @@
 
 let
   # bootstrap.conf 中固定的 gnulib 版本（GRUB 2.11 时代）
+  gnulibRev = "d271f868a8df9bbec29049d01e056481b7a1a263";
+  # bootmgfw.efi 是微软专有二进制；换文件时同步本摘要与 postInstall 中的版本注释
+  bootmgfwHash = "b947f569ae201e1f2e420f4da4996848bd656c5cc293366791bfa239cbfe1d61";
   gnulib = fetchgit {
     url = "https://github.com/coreutils/gnulib.git";
-    rev = "d271f868a8df9bbec29049d01e056481b7a1a263";
+    rev = gnulibRev;
     hash = "sha256-AON1MEfEbSTZMeDDwawRDUD22/4+jIiWYnk35xg7ZSk=";
   };
 in
@@ -33,6 +36,9 @@ stdenv.mkDerivation {
   pname = "a1ive-grub";
   version = "2.11";
 
+  # a1ive/grub 上游已归档并停在 GRUB 2.11；redmi 依赖其 ntboot 的 Windows/VHD
+  # 引导扩展，nixpkgs grub 2.14 没有对应能力，故暂不能直接切回上游。迁移前需先
+  # 确认 ntboot 替代方案，并同步这里固定的 gnulib 版本与 bootstrap.conf。
   src = fetchFromGitHub {
     owner = "a1ive";
     repo = "grub";
@@ -69,6 +75,11 @@ stdenv.mkDerivation {
   preConfigure = ''
     patchShebangs .
 
+    grep -Fqx "GNULIB_REVISION=${gnulibRev}" bootstrap.conf || {
+      echo "bootstrap.conf 的 GNULIB_REVISION 与 gnulib pin 不一致，需同步更新" >&2
+      exit 1
+    }
+
     cp -r ${gnulib} $NIX_BUILD_TOP/gnulib-writable
     chmod -R u+w $NIX_BUILD_TOP/gnulib-writable
 
@@ -93,6 +104,11 @@ stdenv.mkDerivation {
       --replace-fail "#!${stdenv.shell}" "#!${bash}/bin/bash"
 
     cp -f $src/makepkg/arch/x64/builtin.txt $out/builtin.txt
+    # Windows Boot Manager（2,759,624 字节），PE 版本资源为
+    # FileVersion 10.0.26100.1041 (WinBuild.160101.0800)、FileDescription Boot Manager、
+    # OriginalFilename bootmgr.exe，即 Windows 11 24H2/26100 的 Boot Manager；供
+    # ntboot --efi 引导 Windows VHD。它是微软专有二进制，不能沿用 GRUB 的 GPL 许可
+    echo "${bootmgfwHash}  ${./bootmgfw.efi}" | sha256sum -c -
     cp -f ${./bootmgfw.efi} $out/bootmgfw.efi
 
     # 生成 core image
@@ -102,7 +118,12 @@ stdenv.mkDerivation {
   meta = {
     description = "Fork of GRUB 2 (a1ive) to add various features, built from source";
     homepage = "https://github.com/a1ive/grub";
-    license = lib.licenses.gpl3Only;
+    # GRUB 本体是 GPL；随包的 bootmgfw.efi 为微软专有二进制（详见 postInstall）
+    license = lib.licenses.unfree;
+    sourceProvenance = with lib.sourceTypes; [
+      fromSource
+      binaryNativeCode
+    ];
     platforms = [ "x86_64-linux" ];
   };
 }
