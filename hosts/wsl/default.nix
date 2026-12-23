@@ -16,6 +16,9 @@ in
     flake.config.nixosModules.desktop.inputmethod
     flake.config.nixosModules.desktop.labwc
     flake.config.nixosModules.desktop.wslg
+    # 与桌面主机同一套音频栈：wsl 的 pipewire 来自 nixpkgs graphical-desktop，缺 32 位
+    # ALSA 与 rtkit；checks 要求图形会话交付本仓承诺，故显式导入
+    flake.config.nixosModules.services.pipewire
   ];
 
   # 会话差异走 labwc 模块的参数，不再 mkForce 整表重写：整表重写会静默丢掉共享模块

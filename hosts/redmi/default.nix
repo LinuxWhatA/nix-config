@@ -16,4 +16,10 @@ in
 
     ./configuration.nix
   ];
+
+  # winapps 是 redmi 专属（RDPWindows 虚拟机与 /mnt/Data 挂载都在本机），不进
+  # home/gui 的共享 bundle：naix/wsl 导入会指向不存在的虚拟机与路径
+  home-manager.users.${flake.config.me.username}.imports = [
+    flake.config.homeModules.gui.winapps
+  ];
 }

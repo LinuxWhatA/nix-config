@@ -16,7 +16,10 @@ let
   '';
 in
 {
-  imports = [ flake.inputs.denial.nixosModules.default ];
+  imports = [
+    flake.inputs.denial.nixosModules.default
+    ./common.nix
+  ];
 
   programs.denial = {
     enable = true;
@@ -36,7 +39,5 @@ in
         };
       };
     };
-    upower.enable = true;
-    gnome.gnome-keyring.enable = true;
   };
 }

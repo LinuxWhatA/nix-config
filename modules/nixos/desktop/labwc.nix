@@ -48,9 +48,12 @@ let
   '';
 in
 {
+  imports = [ ./common.nix ];
+
   # 会话差异的两个注入点：WSLg 需要在 fcitx5 上关掉 wayland 前端、并把
   # MOZ_ENABLE_WAYLAND 压回 0。开放成参数而不是让主机 mkForce 整表重写——
   # 整表重写会静默丢掉这里以后新增的变量与命令。
+
   options.desktop.labwc = {
     fcitx5Args = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -74,9 +77,6 @@ in
       }
     ];
 
-    # labwc 为独立合成器，需自行补齐系统级认证与电源能力
-    security.polkit.enable = true;
-
     services = {
       # greetd 直拉 labwc-session wrapper（定义见文件头）：labwc 无显示管理器集成，
       # 需显式指定会话入口，wrapper 顺带在合成器退出时收回图形会话目标。
@@ -94,13 +94,10 @@ in
           };
         };
       };
-      upower.enable = true;
-      gnome.gnome-keyring.enable = true;
     };
 
     # 门户后端：录屏/截图仅 wlr 实现，故默认 wlr 优先、其余接口以 * 兜底
     xdg.portal = {
-      enable = true;
       wlr.enable = true; # 追加 xdg-desktop-portal-wlr
       # gnome-keyring 后端由 services.gnome.gnome-keyring 自动追加，此处只须补 gtk
       extraPortals = [ pkgs.xdg-desktop-portal-gtk ];

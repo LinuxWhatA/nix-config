@@ -25,8 +25,13 @@
   boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
 
   environment.systemPackages = with pkgs; [
-    virtiofsd
     bridge-utils
+    # 用户脚本本应归 HM；NixOS 模块不写 home-manager.users，且本机单用户，故放系统包
+    # ——代价是进所有用户 PATH 与系统闭包
+    (writeShellScriptBin "qemu-win11" ''
+      exec ${pkgs.qemu}/bin/qemu-kvm -cpu host -smp 12 -m 16384 -usb -device usb-tablet \
+        -bios ${pkgs.OVMF.fd}/FV/OVMF.fd $@
+    '')
   ];
 
   networking.firewall.trustedInterfaces = [ "virbr0" ];
@@ -34,12 +39,5 @@
   users.users.${flake.config.me.username}.extraGroups = [
     "kvm"
     "libvirtd"
-  ];
-
-  home-manager.users.${flake.config.me.username}.home.packages = [
-    (pkgs.writeShellScriptBin "qemu-win11" ''
-      exec ${pkgs.qemu}/bin/qemu-kvm -cpu host -smp 12 -m 16384 -usb -device usb-tablet \
-        -bios ${pkgs.OVMF.fd}/FV/OVMF.fd $@
-    '')
   ];
 }

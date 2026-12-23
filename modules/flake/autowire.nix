@@ -37,7 +37,7 @@ let
       ];
     };
 
-  # 一层扫描（hosts/overlays）：顶层 .nix 文件或含 default.nix 的目录，键为去掉 .nix 后缀的名字。
+  # 一层扫描（overlays）：顶层 .nix 文件或含 default.nix 的目录，键为去掉 .nix 后缀的名字。
   # 同名键会让 listToAttrs 静默保留首项（attrNames 排序下目录键先出现、文件被丢），
   # 故先把候选算成一份，判重后再按同一份清单生成——冲突时响亮失败而不是少一个模块。
   scanFlat =
@@ -54,6 +54,21 @@ let
         keys == lib.unique keys
       ) "同名文件与目录争抢同一个键：${toString dir} -> ${toString candidates}";
       lib.listToAttrs (map (name: lib.nameValuePair (stem name) (f "${dir}/${name}")) candidates)
+    else
+      { };
+
+  # hosts 只收目录：主机目录必含 default.nix，单文件不会被静默当成一台主机。
+  # overlays 允许单文件 overlay，故那边仍用 scanFlat。
+  scanHosts =
+    dir: f:
+    if builtins.pathExists dir then
+      lib.listToAttrs (
+        map (name: lib.nameValuePair name (f "${dir}/${name}")) (
+          lib.filter (name: builtins.pathExists "${dir}/${name}/default.nix") (
+            builtins.attrNames (builtins.readDir dir)
+          )
+        )
+      )
     else
       { };
 
@@ -96,13 +111,13 @@ in
     nixosModules = lib.mkOption {
       type = lib.types.attrsOf lib.types.raw;
       default = { };
-      description = "NixOS 模块树（目录 → 嵌套 attrset，default.nix 为 .default），主机经 flake.config.nixosModules.* 引用";
+      description = "NixOS 模块树（目录 → 嵌套 attrset，default.nix 为 .default），主机经 flake.config.nixosModules.* 引用；独占语义：同一键只允许一个定义，拼错键会在引用处报 missing attribute 而不是静默忽略";
     };
 
     homeModules = lib.mkOption {
       type = lib.types.attrsOf lib.types.raw;
       default = { };
-      description = "Home-manager 模块树（目录 → 嵌套 attrset），主机经 flake.config.homeModules.* 引用";
+      description = "Home-manager 模块树（目录 → 嵌套 attrset），主机经 flake.config.homeModules.* 引用；独占语义同 nixosModules";
     };
   };
 
@@ -111,7 +126,7 @@ in
     homeModules = moduleTree "${self}/modules/home";
 
     flake = {
-      nixosConfigurations = scanFlat "${self}/hosts" mkNixosSystem;
+      nixosConfigurations = scanHosts "${self}/hosts" mkNixosSystem;
       overlays = scanFlat "${self}/overlays" (fn: import fn specialArgs);
     };
   };

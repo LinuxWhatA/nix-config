@@ -1,7 +1,6 @@
 {
   flake,
   pkgs,
-  lib,
   ...
 }:
 
@@ -186,7 +185,7 @@
       swapfile = false;
       undofile = true; # Build-in persistent undo
 
-      termguicolors = lib.mkForce pkgs.stdenv.hostPlatform.isLinux;
+      termguicolors = true;
     };
   };
 }

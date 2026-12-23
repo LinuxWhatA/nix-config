@@ -33,9 +33,15 @@ let
       dmAutoLoginUser = c.services.displayManager.autoLogin.user or null;
       sshdOn = c.services.openssh.enable or false;
 
-      # 图形会话 = displayManager 注册表，或 greetd 直拉合成器；greetd 模型（wsl 等）不走
-      # displayManager，sessionPackages 恒为空，只认注册表会让整个图形栈校验静默跳过
-      graphical = c.services.displayManager.sessionPackages != [ ] || greetdOn;
+      # 图形会话 = displayManager 注册表，或 greetd 直拉合成器，或 getty 自动登录。
+      # greetd 模型（wsl 等）不走 displayManager，sessionPackages 恒为空；console 模型
+      # （只有 tty 自动登录 + 合成器）两者都没有——只认前两者会让图形栈校验静默跳过。
+      # 假设：设了 getty 免密登录的机器都跑合成器（现仅 desktop-host profile 导入
+      # console.nix）。将来若有「只 tty 免密、没有桌面」的主机，这条判据要换成显式标记
+      # 不用裸访问：选项被上游删掉时裸访问会让整棵 flake 求值失败，judgmentGaps 的
+      # 「判据选项不存在」反而到不了；这里兜底成 false，由 judgmentGaps 响亮报告
+      graphical =
+        (c.services.displayManager.sessionPackages or [ ]) != [ ] || greetdOn || autologinUser != null;
       # portal 的 config 默认 {}：取深层键缺了就报缺口，而不是求值报错
       # Secret 只两条来路：xdg.portal.config 显式指派，或桌面自带的 portal 配置包
       # （*-portals.conf，由上游桌面接管，如 Plasma 的 kde-portals.conf）。包内文件纯 eval
@@ -49,22 +55,31 @@ let
     in
     [
       {
+        inherit cfg;
         # Home-manager 由 autowire 注入，但用户模块须逐主机经 home-manager.users.<me>.imports
         # 接线，而该选项无法给默认值：漏写的主机会静默地没有任何用户环境
         n = "${name}: Home-manager 用户环境已接线";
+        # HM 选项挂在 attrsOf 子模块实例上，不在 options 树里（nixos-option 也走 config），
+        # 查不到存在性；这条只靠 tryEval 兜
+        paths = [ ];
         ok = c.home-manager.users.${me}.programs.zsh.enable or false;
       }
       {
+        inherit cfg;
         n = "${name}: 免密入口一律落到 me（全链不留登录墙）";
+        # 复合断言：三个入口各自可能不存在，缺一个不该判成"判据失效"
+        paths = [ ];
         ok =
           (!greetdOn || c.services.greetd.settings.default_session.user == me)
           && (autologinUser == null || autologinUser == me)
           && (dmAutoLoginUser == null || dmAutoLoginUser == me);
       }
       {
+        inherit cfg;
         # base/openssh 的 hardening 是统一交付：被整段删掉时无任何报错，sshd 只会静默回退到
         # 上游默认（PermitRootLogin=prohibit-password、密码登录敞开），故留此断言
         n = "${name}: sshd 若开则拒 root 与密码登录（含 keyboard-interactive）";
+        paths = [ "services.openssh.settings" ];
         ok =
           !sshdOn
           || (
@@ -74,17 +89,22 @@ let
           );
       }
       {
+        inherit cfg;
         # 测试箱只声明 tmpfs 根、不挂持久化根，无从谈 neededForBoot：把"声明了 /persist"也算进
         # 前提，这条才对没有持久化根的主机成立
         n = "${name}: 根是 tmpfs 时 /persist 必须 neededForBoot";
+        paths = [ ];
         ok =
           (c.fileSystems."/".fsType or "") != "tmpfs"
           || (c.fileSystems."/persist" or null) == null
           || c.fileSystems."/persist".neededForBoot;
       }
       {
+        inherit cfg;
         # 内核不认 ntfs 的 force 选项；数据盘起不来不该拖住整机，故 nofail 是硬要求
         n = "${name}: ntfs 挂载走内核驱动且 nofail 不带 force";
+        # 复合断言：挂载项本身可缺，判据是内核支持与选项组合
+        paths = [ ];
         ok =
           ntfs == [ ]
           || (
@@ -93,21 +113,49 @@ let
           );
       }
       {
-        n = "${name}: 图形会话有 PipeWire";
-        ok = !graphical || (c.services.pipewire.enable or false);
+        inherit cfg;
+        # 上游 graphical-desktop 也会把 pipewire.enable 置 true，单查 enable 挡不住
+        # "本仓音频栈被整段删掉"（32 位 ALSA、pipewire 兼作 PulseAudio、rtkit 实时调度
+        # 随之静默消失）。这里连同 services/pipewire.nix 的承诺一起查。
+        n = "${name}: 图形会话有本仓 PipeWire 音频栈";
+        paths = [
+          "services.pipewire.enable"
+          "services.pipewire.alsa.support32Bit"
+          "services.pipewire.pulse.enable"
+          "services.pulseaudio.enable"
+          "security.rtkit.enable"
+        ];
+        ok =
+          !graphical
+          || (
+            (c.services.pipewire.enable or false)
+            && (c.services.pipewire.alsa.support32Bit or false)
+            && (c.services.pipewire.pulse.enable or false)
+            && !(c.services.pulseaudio.enable or false)
+            && (c.security.rtkit.enable or false)
+          );
       }
       {
+        inherit cfg;
         # 蓝牙是硬件能力而非图形栈普遍前提（WSL 无蓝牙硬件），故只对声明有硬件的主机要求
         n = "${name}: 有蓝牙硬件的图形会话启用蓝牙";
+        paths = [ "hardware.bluetoothPresent" ];
         ok =
           !graphical || !(c.hardware.bluetoothPresent or false) || (c.hardware.bluetooth.enable or false);
       }
       {
+        inherit cfg;
         n = "${name}: 图形会话有 keyring";
+        paths = [ "services.gnome.gnome-keyring.enable" ];
         ok = !graphical || (c.services.gnome.gnome-keyring.enable or false);
       }
       {
+        inherit cfg;
         n = "${name}: 图形会话的 Secret 门户有来路";
+        paths = [
+          "xdg.portal.configPackages"
+          "xdg.portal.config"
+        ];
         ok = !graphical || portalSecret;
       }
     ];
@@ -116,174 +164,92 @@ let
 
   # 断言碰到"未赋值 option"（如未配置的 greetd.settings）会抛 throw，`or` 兜不住：统一折算成
   # 缺口，否则一处缺口会把整棵 flake 求值打挂。属性缺失（未导入的模块）另由各处 `or` 兜。
+  #
+  # paths 列出该条断言的判据选项（点分路径，如 "services.pipewire.enable"）：上游改名/
+  # 删除选项时 `or` 会让断言恒真、门禁静默放行，故先查存在性并单独报"判据失效"，与
+  # "配置违约"分开诊断。复合断言（免密入口、ntfs、HM 子模块）不声明。
+  #
+  # 注意 tryEval 只捕获 throw/assert，缺属性（选项被删）会直接让整棵 flake 求值失败——
+  # 所以存在性预检（paths）才是防上游改名的防线，tryEval 只是兜底。
   safe =
-    c:
+    claim:
     let
-      r = builtins.tryEval c.ok;
+      undefined = lib.filter (
+        p: !lib.hasAttrByPath (lib.splitString "." p) claim.cfg.options
+      ) claim.paths;
+      r = builtins.tryEval claim.ok;
     in
     {
-      inherit (c) n;
-      ok = r.success && r.value;
+      inherit (claim) n;
+      ok = undefined == [ ] && r.success && r.value;
+      inherit undefined;
+      thrown = !r.success;
     };
 
   fails = lib.filter (c: !c.ok) (map safe claims);
 
+  # 判据失效优先说明原因：只看名字会误以为配置违约
+  failGaps = map (
+    c:
+    if c.undefined != [ ] then
+      "${c.n}（判据失效：${lib.concatStringsSep "、" c.undefined} 不存在，check 需更新）"
+    else if c.thrown then
+      "${c.n}（断言求值抛出异常：检查 paths 与模块导入）"
+    else
+      c.n
+  ) fails;
+
+  # graphical/sshdOn 的判据选项不绑定单条承诺，故单独查存在性：上游一改名，整类
+  # 断言会静默空转，比某条承诺不成立更难发现。
+  # displayManager.autoLogin 是 attrsOf 子模块：.user 不在 options 树上，但选项本身在；
+  # 查 autoLogin 是为了让「整个选项被删 → dmAutoLoginUser 静默变 null」响亮失败。
+  judgmentPaths = [
+    "services.displayManager.sessionPackages"
+    "services.displayManager.autoLogin"
+    "services.greetd.enable"
+    "services.getty.autologinUser"
+    "services.openssh.enable"
+  ];
+
+  judgmentGaps = lib.concatLists (
+    lib.mapAttrsToList (
+      name: cfg:
+      map (p: "${name}: 判据选项 ${p} 不存在（check 需更新）") (
+        lib.filter (p: !lib.hasAttrByPath (lib.splitString "." p) cfg.options) judgmentPaths
+      )
+    ) hosts
+  );
+
   # 零主机时上面的断言全为空，门禁会静默变绿；autowire 扫不到 hosts 必须先炸在这里
   hostGaps =
     lib.optional (lib.attrNames hosts == [ ]) "flake.nixosConfigurations 为空：autowire 没扫到任何主机"
-    ++ map (c: c.n) fails;
+    # 判据缺失先报：后续断言若再抛错，读者也能先看到根因
+    ++ judgmentGaps
+    ++ failGaps;
 
-  # flake.nix 的 nixConfig.substituters 只能是字面量（Nix 不接受 import 出来的值），
-  # 无法与 config.nixSubstituters 共用一份数据，故只能回头校验文本：把 flake.nix 里
-  # 该块逐行抠出来比对。
-  #
-  # 两种形态都要认：nixfmt 对 ≥2 项必展开成一行一项；单项保留原形态（内联仍内联、
-  # 展开仍展开），故块首行可能自带 "]"——镜像链缩到只剩一条且原本就写成内联时即如此。
-  #
-  # URL 按引号切段取奇数位，不依赖量词贪婪性（一行里多个 URL 才不会只取最后一个）。
-  # 每行先按 # 截断：行尾与整行注释里的字面量不参与比较，否则注释里写的
-  # 「旧地址 "https://…"」会被算成一项，凭空多出一个缺口。块定位同样在截断后的行上做，
-  # 于是 inline/stop 的判定不受注释影响，门禁不会随注释措辞漂移。
-  parseSubstituters =
-    text:
-    let
-      # 缓存 URL 不带片段，按 # 截断即可；splitString 恒返回非空列表，head 安全
-      code = l: lib.head (lib.splitString "#" l);
-      lines = map code (lib.splitString "\n" text);
-      idx = lib.range 0 (builtins.length lines - 1);
-      at = i: builtins.elemAt lines i;
-      # 块首行须以 "substituters = [" 开头（比较前 trim，缩进不限）：extra-substituters
-      # 与注释行都不会命中
-      canonical = i: lib.hasPrefix "substituters = [" (lib.trim (at i));
-      start = lib.findFirst canonical null idx;
-      inline = start != null && lib.hasSuffix "];" (lib.trim (at start));
-      # 块尾是 "      ];"：块内"trim 后以 ] 开头"的行只可能是块尾——URL 行以引号
-      # 开头，即便带 IPv6 字面量（https://[fd00::1]/）其 ] 也在行中不在行首
-      stop = lib.findFirst (i: start != null && i > start && lib.trim (at i) == "];") null idx;
-      rows =
-        if start == null then
-          [ ]
-        else if inline then
-          [ (at start) ]
-        else if stop == null then
-          [ ]
-        else
-          lib.take (stop - start - 1) (lib.drop (start + 1) lines);
-      urlsOfLine =
-        l:
-        let
-          parts = lib.splitString "\"" l;
-        in
-        map (i: builtins.elemAt parts i) (
-          lib.filter (i: builtins.bitAnd i 1 == 1) (lib.range 0 (builtins.length parts - 1))
-        );
-    in
-    {
-      # 块是否定位到：与"定位到但为空"分开，否则空列表会被误诊成"没定位到"
-      found = inline || stop != null;
-      # 有"像 substituters 块但不是 nixfmt 规范形态"的行（] 换行、substituters =[
-      # 之类）：与"根本没有块"分开诊断——否则只会被告知"没定位到"而不知道该 nix fmt。
-      # 解析器只承诺认 nixfmt 规范输出，不猜任意手写形态。
-      malformed =
-        (start != null && !inline && stop == null)
-        || lib.any (
-          i: !canonical i && builtins.match "substituters[[:space:]]*=.*" (lib.trim (at i)) != null
-        ) idx;
-      urls = lib.concatMap urlsOfLine rows;
-    };
-
-  substituters = parseSubstituters (builtins.readFile "${self}/flake.nix");
-
-  # 锁定实际用到的格式；两种形态得走同一个解析器，不能靠当前 flake 恰好只有多行块。
-  # 每条用例同时钉住 found/malformed/urls，让门禁的四种诊断分支都不靠"碰巧"正确。
-  substituterParserGaps =
-    let
-      url = "https://cache.nixos.org/";
-      present = urls: {
-        found = true;
-        malformed = false;
-        inherit urls;
-      };
-      expect =
-        {
-          label,
-          text,
-          want,
-        }:
-        lib.optional (parseSubstituters text != want) "substituters 解析器${label}";
-    in
-    expect {
-      label = "未识别内联单项";
-      text = ''substituters = [ "${url}" ]; # "]"'';
-      want = present [ url ];
-    }
-    ++ expect {
-      label = "未按顺序读取多行列表";
-      text = ''
-        substituters = [
-          "https://[fd00::1]/" # "https://old.invalid/"
-          "${url}"
-        ];
-      '';
-      want = present [
-        "https://[fd00::1]/"
-        url
-      ];
-    }
-    ++ expect {
-      label = "未区分空列表与缺失的块";
-      text = "substituters = [ ];";
-      want = present [ ];
-    }
-    ++ expect {
-      label = "未识别缺失的块";
-      text = "";
-      want = {
-        found = false;
-        malformed = false;
-        urls = [ ];
-      };
-    }
-    ++ expect {
-      label = "未把缺块尾的块首判成 malformed";
-      text = "substituters = [\n  \"${url}\"\n";
-      want = {
-        found = false;
-        malformed = true;
-        urls = [ ];
-      };
-    }
-    ++ expect {
-      label = "未把缺空格的 \"substituters =[\" 判成 malformed";
-      text = "substituters =[\n  \"${url}\"\n];";
-      want = {
-        found = false;
-        malformed = true;
-        urls = [ ];
-      };
-    };
+  subs = import ./substituters { inherit lib self; };
 
   substituterGaps =
     let
       fmt = xs: "[ ${lib.concatStringsSep " " xs} ]";
       # 本仓 nix（2.35）无 builtins.compareValues；字符串全序下 lessThan 即正确比较器
       sortAsc = builtins.sort builtins.lessThan;
-      sameSet = sortAsc substituters.urls == sortAsc config.nixSubstituters;
+      sameSet = sortAsc subs.parsed.urls == sortAsc config.nixSubstituters;
     in
-    if substituters.found && substituters.urls == config.nixSubstituters then
+    if subs.parsed.found && subs.parsed.urls == config.nixSubstituters then
       [ ]
-    else if substituters.found then
+    else if subs.parsed.found then
       # 定位到块就先报漂移：一个 attrset 里不可能同时有规范块与近邻行（重复键会被
       # Nix 判成语法错误），所以这里不会把 malformed 的情况吞掉
       if sameSet then
         [
-          "两边同项不同序：flake.nix = ${fmt substituters.urls}，config.nix = ${fmt config.nixSubstituters}（比对顺序敏感，按 config.nix 调序对齐）"
+          "两边同项不同序：flake.nix = ${fmt subs.parsed.urls}，config.nix = ${fmt config.nixSubstituters}（比对顺序敏感，按 config.nix 调序对齐）"
         ]
       else
         [
-          "两处不一致：flake.nix = ${fmt substituters.urls}，config.nix = ${fmt config.nixSubstituters}"
+          "两处不一致：flake.nix = ${fmt subs.parsed.urls}，config.nix = ${fmt config.nixSubstituters}"
         ]
-    else if substituters.malformed then
+    else if subs.parsed.malformed then
       [
         "substituters 块形态认不出来（解析器只承诺认 nixfmt 规范输出：块首为 \"substituters = [\" 的行，或整行内联）；先跑 nix fmt；config.nix 现为 ${fmt config.nixSubstituters}"
       ]
@@ -395,7 +361,7 @@ in
           statix check ${self}
           touch $out
         '';
-        substituters-in-sync = mkCheck "substituters-in-sync" (substituterParserGaps ++ substituterGaps);
+        substituters-in-sync = mkCheck "substituters-in-sync" (subs.parserGaps ++ substituterGaps);
         wine-3dsmax-tools = pkgs.callPackage ../../packages/wine-3dsmax/tests { };
       };
     };

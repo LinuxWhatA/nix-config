@@ -12,6 +12,8 @@ let
 in
 
 {
+  imports = [ ./common.nix ];
+
   # 依赖 desktop/inputmethod.nix：漏导时 i18n.inputMethod.package 为 null，
   # ${null} 会在求值期报 "cannot coerce null to a string"；这条断言把原因说清楚。
   assertions = [
@@ -27,6 +29,9 @@ in
   # 只能关掉整个 PIM 模块
   programs.kde-pim.enable = false;
 
+  # Secret 门户与 keyring：Plasma 原生栈由 kwallet 承接（plasma-workspace 的
+  # kde-portals.conf 经 configPackages 下发），不重复声明；gnome-keyring 作兼容层，
+  # 供直接查 org.freedesktop.secret 的应用使用（开关在 desktop/common.nix）
   services = {
     displayManager.sddm = {
       enable = true;
@@ -40,10 +45,6 @@ in
     };
     desktopManager.plasma6.enable = true;
 
-    # Secret 门户与 keyring：Plasma 原生栈由 kwallet 承接（plasma-workspace 的
-    # kde-portals.conf 经 configPackages 下发），不重复声明；gnome-keyring 作兼容层，
-    # 供直接查 org.freedesktop.secret 的应用使用
-    gnome.gnome-keyring.enable = true;
   };
 
   environment.systemPackages = with pkgs; [

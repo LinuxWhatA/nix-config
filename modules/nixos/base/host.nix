@@ -13,7 +13,7 @@
 
   config = {
     # /etc/nixos 指向仓库本身：nh/nixos-rebuild 的就地入口
-    environment.etc."nixos".source = flake.inputs.self;
+    environment.etc."nixos".source = flake.inputs.self.outPath;
 
     # 记录构建时仓库 commit，nixos-version --configuration-revision 可查
     system.configurationRevision = flake.inputs.self.rev or flake.inputs.self.dirtyRev or null;

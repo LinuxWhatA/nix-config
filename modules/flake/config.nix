@@ -59,7 +59,7 @@ in
           problems.handlers."gtk+".broken = "warn";
         };
       };
-      description = "构造 pkgs 的参数：系统侧（base/nix.nix 的 nixpkgs）与 flake 侧（per-system.nix）共用，避免两处产物分叉";
+      description = "构造 pkgs 的参数：系统侧（base/nix.nix 的 nixpkgs）与 flake 侧（per-system.nix）共用，避免两处产物分叉；键名即 nixpkgs import 参数（allowUnfree 等放 config 下，overlays 放 overlays 下），写错键要到 import nixpkgs 才报错";
       example = lib.literalExpression "{ config.allowUnfree = true; }";
     };
   };

@@ -1,12 +1,19 @@
 {
   config,
   flake,
+  lib,
   pkgs,
   ...
 }:
 let
   # 输入法包在模块顶层捕获：HM 块是裸 attrset，内部 config 解析到 NixOS 侧才拿到带 addons 的包装
   fcitx5 = config.i18n.inputMethod.package;
+
+  # 默认快捷键/布局来自上游 default-config.kdl，但里面会 spawn-at-startup waybar；
+  # 本机面板由 noctalia 提供，故在构建期滤掉那一行（运行时 grep 会把路径与版本分开）
+  filteredDefaultConfig = pkgs.runCommand "niri-default-filtered.kdl" { } ''
+    grep -v 'spawn-at-startup "waybar"' ${pkgs.niri.doc}/share/doc/niri/default-config.kdl > $out
+  '';
 
   # 输入法环境注入：noctalia 拉起的 XWayland 应用（如 wechat）继承的是 systemd/D-Bus
   # 用户环境；niri-session 启动时会把自身进程环境整体导入该环境（HM niri 模块注明
@@ -22,6 +29,9 @@ let
   '';
 in
 {
+  # polkit 弹窗由 noctalia 原生 agent 提供（见 noctalia.nix）；通用开关在 desktop/common.nix
+  imports = [ ./common.nix ];
+
   # 依赖 desktop/inputmethod.nix：漏导时 i18n.inputMethod.package 为 null，
   # ${null} 会在求值期报 "cannot coerce null to a string"；这条断言把原因说清楚。
   assertions = [
@@ -33,8 +43,6 @@ in
 
   programs.niri.enable = true;
 
-  security.polkit.enable = true; # polkit 认证弹窗由 noctalia 原生 agent 提供（见 noctalia.nix）
-
   services = {
     greetd = {
       enable = true;
@@ -45,8 +53,6 @@ in
         };
       };
     };
-    upower.enable = true;
-    gnome.gnome-keyring.enable = true;
   };
 
   # 门户后端：niri 非 wlroots，xdg-desktop-portal-wlr 不可用，录屏/截图须由
@@ -54,7 +60,6 @@ in
   # （gnome 优先、gtk 兜底），经 configPackages 引入即可，无需手写 config.niri；
   # Secret 由 gnome-keyring 提供（services.gnome.gnome-keyring 已启用）
   xdg.portal = {
-    enable = true;
     configPackages = [ config.programs.niri.package ];
     extraPortals = with pkgs; [
       xdg-desktop-portal-gnome
@@ -72,14 +77,6 @@ in
       # portal 在系统层 xdg.portal 统一管理（含 niri 自带 portals.conf），
       # 关闭 HM 模块默认注入的 gnome portal，避免与系统层重复
       portalPackage = null;
-      # 引入上游默认配置，过滤掉 waybar 启动项，其余快捷键/布局沿用默认
-      extraConfigEarly =
-        let
-          filtered = pkgs.runCommand "niri-default-filtered.kdl" { } ''
-            grep -v 'spawn-at-startup "waybar"' ${pkgs.niri.doc}/share/doc/niri/default-config.kdl > $out
-          '';
-        in
-        ''include "${filtered}"'';
       settings = {
         binds = {
           # 覆盖/补充：终端、文件管理器、noctalia 相关（其余沿用 include 的默认配置）
@@ -184,9 +181,13 @@ in
       # --replace 接管已有实例，避免出现重复实例。包取 i18n.inputMethod.package
       # （locale.nix 声明 addons 后由 nixpkgs 包装的 fcitx5-with-addons），
       # 直接写 pkgs.fcitx5 会另起一个不带词库/主题的实例
-      extraConfig = ''
-        spawn-at-startup "${fcitx5}/bin/fcitx5" "-d" "--replace"
-      '';
+      # 上游 HM niri 只有 extraConfig（没有 extraConfigEarly）：include 必须排在
+      # settings 之前（settings 由 HM 以 mkOrder 999 追加），否则默认值会覆盖这里的
+      # 设置，故用 mkBefore 而不是直接拼接
+      extraConfig = lib.mkMerge [
+        (lib.mkBefore ''include "${filteredDefaultConfig}"'')
+        ''spawn-at-startup "${fcitx5}/bin/fcitx5" "-d" "--replace"''
+      ];
     };
 
     home.packages = with pkgs; [

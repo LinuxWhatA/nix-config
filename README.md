@@ -38,8 +38,9 @@
   - `virtualization/`：虚拟化（Docker、Droidloom、QEMU、RDP-Windows、VirtualBox、Waydroid）
 - `modules/home/`：Home Manager 用户模块，由系统托管注入：
   - `cli/`：命令行工具（direnv、fd、git、nh、packages、xdg、zsh）
-  - `gui/`：图形应用（Firefox、Heroic、Kitty、MangoHud、max-thumbnailer、Noctalia、nomacs、tracedraw、VSCode、winapps、wine-3dsmax、通用 GUI 包）
+  - `gui/`：图形应用（Firefox、Heroic、Kitty、MangoHud、max-thumbnailer、Noctalia、nomacs、tracedraw、VSCode、winapps〔仅 redmi 接线，见 hosts/redmi〕、winc、dsh-desktop、通用 GUI 包〔含 wine-3dsmax 等自定义包〕）
 - `modules/flake/`：flake-parts 模块（`autowire.nix` 扫描装配并声明模块树选项，`checks.nix` 交付断言，`packages.nix` 按 `packages/` 目录暴露包）。
+- 引用约定：主机引用走 `flake.config.nixosModules.*` / `homeModules.*`（字符串键，一行一个模块）；模块之间互相引用走相对路径，nixd/statix 可直接解析。
 - `overlays/`：仓库 overlay（唯一入口，`default.nix` 里也放小工具）。
 - `docs/`：设计与审查文档。
 

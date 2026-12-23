@@ -4,6 +4,15 @@
   lib,
   ...
 }:
+let
+  # GSConnect 走 KDE Connect 协议，TCP/UDP 共用同一段端口
+  kdeConnectPorts = [
+    {
+      from = 1714;
+      to = 1764;
+    }
+  ];
+in
 {
   services = {
     desktopManager.gnome.enable = true;
@@ -36,15 +45,9 @@
     gnome-console # 终端（默认改用 Kitty）
   ];
 
-  # kde connect 端口
-  networking.firewall = rec {
-    allowedTCPPortRanges = [
-      {
-        from = 1714;
-        to = 1764;
-      }
-    ];
-    allowedUDPPortRanges = allowedTCPPortRanges;
+  networking.firewall = {
+    allowedTCPPortRanges = kdeConnectPorts;
+    allowedUDPPortRanges = kdeConnectPorts;
   };
 
   home-manager.users.${flake.config.me.username} = {
