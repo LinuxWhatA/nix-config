@@ -12,7 +12,7 @@ in
     inputs.hardware.nixosModules.common-cpu-amd-pstate
 
     flake.config.nixosModules.profiles.desktop-host
-    flake.config.nixosModules.virtualization.rdp-windows
+    flake.config.nixosModules.services.sunshine
 
     ./configuration.nix
   ];

@@ -353,6 +353,7 @@ in
     {
       checks = {
         ai8-close = pkgs.callPackage ../../packages/ai8-close/tests { };
+        mxs-format = pkgs.callPackage ../../packages/mxs-format/tests { };
         host-baseline = mkCheck "host-baseline" hostGaps;
         repo-policy = mkCheck "repo-policy" repoPolicyGaps;
         # treefmt-nix 的 statix 集成只执行 statix fix，repeated_keys 等不可自动修项

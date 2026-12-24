@@ -1,0 +1,65 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "declarative",
+  "id": "atelierbump.language-maxscript",
+  "name": "Language MaxScript",
+  "version": "3.0.4",
+  "winc": ">=0.3.1030",
+  "license": "MIT",
+  "description": "Autodesk 3ds Max MaxScript language support",
+  "contributes": {
+    "languages": [
+      {
+        "id": "maxscript",
+        "name": "MaxScript",
+        "extensions": [
+          "ms",
+          "mcr"
+        ],
+        "grammar": "syntaxes/maxscript.syntax",
+        "lineComments": [
+          "--"
+        ],
+        "blockComments": [
+          [
+            "/*",
+            "*/"
+          ]
+        ],
+        "indentAfter": [
+          "{",
+          "[",
+          "("
+        ],
+        "singleQuotes": true,
+        "surround": [
+          "~"
+        ]
+      }
+    ],
+    "snippets": [
+      {
+        "language": "maxscript",
+        "path": "snippets/maxscript.json"
+      }
+    ],
+    "formatters": [
+      {
+        "language": "maxscript",
+        "command": "mxs-format"
+      }
+    ]
+  },
+  "permissions": [
+    {
+      "kind": "process",
+      "command": "mxs-format"
+    }
+  ],
+  "requires": [
+    {
+      "program": "mxs-format"
+    }
+  ]
+}

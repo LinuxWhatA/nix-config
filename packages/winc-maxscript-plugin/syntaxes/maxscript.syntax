@@ -1,0 +1,90 @@
+# MaxScript 语法定义，移植自 VS Code 扩展 atelierbump.language-maxscript 3.0.4 的 TextMate 语法。
+# Winc 的词法规则不支持环视与反向引用，这里按上下文改用模式与角色推断近似原语法。
+language maxscript
+name MaxScript
+extensions ms mcr
+comment line "--"
+comment block "/*" "*/"
+indent-after "{[("
+surround "~"
+ignore-case
+editor single-quotes
+
+keywords keyword
+  about animate as by case catch collect continue coordsys do dontcollect else exit for from if in max of or return set then throw to try undo when where while with
+  fn function mapped struct attributes macroscript parameters plugin rcmenu rollout tool utility
+  global local private public persistent
+
+keywords builtin
+  abs acos asin atan atan2 ceil close_enough cos cosh degToRad exp floor log log10 logN mod pow radToDeg random seed sin sinh sqrt tanh
+  arbAxis cross distance dot length normalize composite noise3 noise4 turbulence fractalNoise
+  conjugate eulerToQuat GetEulerMatAngleRatio getEulerQuatAngleRatio inverse inverseHighPrecision isIdentity LnDif matrixFromNormal orthogonalize preRotate preRotateX preRotateY preRotateZ preScale preTranslate qCompA qorthog quatArrayToEulerArray quatToEuler quatToEuler2 rotate rotateX rotateXMatrix rotateY rotateYMatrix rotateYPRMatrix rotateZ rotateZMatrix scale scaleMatrix slerp squad squadrev transform translate transMatrix xformMat zero Intersects transpose clear setSize contains rectify empty isEmpty move
+  amax amin append appendIfUnique bsearch deepCopy deleteItem findItem insertItem join makeUniqueArray qsort sort
+  filterString findString GetTextExtent matchPattern replace replace_CRLF_with_LF replace_LF_with_CRLF stricmp substituteString substring toLower toUpper
+  copy free execute delete select deselect isDeleted print format
+
+keywords type
+  AngleAxis Array BigMatrix BigMatrixRowArray BinStream BitArray Bitmap Box2 Box3 color DataPair interval Dictionary Double EulerAngles FileStream Float HKey Integer Integer64 IntegerPtr Matrix3 MAXKey mesh Name PathName Point2 Point3 Point4 Quat Ray String StringStream Time Timer TriMesh bit
+  angle button checkbox checkbutton colorpicker comboBox curveControl dotNetControl dropdownList editText group groupBox hyperLink imgTag label listBox mapbutton materialbutton menuitem subMenu separator multilistBox pickbutton popUpMenu progressbar radiobuttons SchematicControl slider spinner SubRollout timer
+
+keywords namespace
+  cameras geometry helpers lights object objects objectSet primitive selection shapes spacewarps systems
+
+keywords constant
+  true on false off pi e red green blue white black orange yellow brown gray x_axis y_axis z_axis undefined unsupplied silentvalue ok
+
+keywords variable
+  this
+
+role word after fn function -> function
+role word after struct -> type
+role word after attributes macroscript parameters plugin rcmenu rollout tool utility -> type
+role word after local global private public persistent -> variable
+role word after . -> property
+role word before . -> type
+role word before ( -> function
+role word before : -> parameter
+role word capitalized -> type
+
+mode code
+  @spaces
+  /--.*/   comment
+  /\/\*/   comment push block-comment
+  /@"/     string push verbatim
+  /"/      string push double
+  /~/      string push tilde
+  /#[A-Za-z_][A-Za-z0-9_]*/   constant
+  /#'[^']*'/   constant
+  /0[xX][0-9a-fA-F]+/   number
+  /[0-9]+:[0-9]+\.[0-9]+/   number
+  /(?:[0-9]+[MmSsFfTt])+/   number
+  /[0-9]+\.[0-9]*(?:[eEdD][+-]?[0-9]+)?/   number
+  /\.[0-9]+(?:[eEdD][+-]?[0-9]+)?/   number
+  /[0-9]+[eEdD][+-]?[0-9]+/   number
+  /[0-9]+/   number
+  /\$[A-Za-z0-9_*?\\\/.']*/   variable
+  /[A-Za-z_][A-Za-z0-9_]*/   word else variable
+  /[+\-*\/%^=<>!&|.@?]+/   operator
+  /[(){}\[\],;:]/   separator
+
+mode block-comment kind comment
+  /\*\//   comment pop
+  /[^*]+/   comment
+  /\*/   comment
+
+mode double kind string
+  /\\(?:n|r|t|\*|\?|\\|%|x[0-9A-Fa-f]+)/   escape
+  /\\"/   escape
+  /"/   string pop
+  /[^"\\]+/   string
+
+mode verbatim kind string
+  /"/   string pop
+  /[^"]+/   string
+
+mode tilde kind string
+  /~/   string pop
+  /[^~]+/   string
+
+fragment spaces
+  /[ \t]+/   skip
