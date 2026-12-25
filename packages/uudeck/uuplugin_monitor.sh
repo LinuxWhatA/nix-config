@@ -2,14 +2,16 @@
 # 网易 UU 加速器 Steam Deck 插件（steam-deck-plugin）的守护脚本。
 #
 # 官方安装脚本会改宿主机：把 uuplugin.service 写进 /etc/systemd/system 并 enable、把自己装到 $HOME/uu、
-# chmod 家目录、还把云端下发的 uninstall.sh 以 root 执行。本脚本反过来把落盘全收在 /tmp/uu，
+# chmod 家目录、还把云端下发的 uninstall.sh 以 root 执行。本脚本反过来把落盘全收在 /run/uu，
 # 不建服务、不碰家目录与 /etc、不执行下载来的脚本，退出时按进程组清掉自己拉起的全部进程。
-# 唯一落在 /tmp/uu 之外的是 uuplugin 自己写的单实例锁 /var/run/uuplugin.pid：写不了它会立即退出
+# 落盘选 /run/uu 而非 /tmp/uu：/run 仅 root 可写，避免普通用户抢先创建目录并放入恶意 uuplugin，
+# 被以 root 运行的本脚本直接执行；它与 /tmp 同属 tmpfs，重启即清，离线缓存语义一致。
+# 唯一落在 /run/uu 之外的是 uuplugin 自己写的单实例锁 /var/run/uuplugin.pid：写不了它会立即退出
 # （实测 exit 255），所以本脚本需要以 root 运行。
 
 set -euo pipefail
 
-RUNNING_DIR=/tmp/uu
+RUNNING_DIR=/run/uu
 PLUGIN_API='https://router.uu.163.com/api/plugin?type=steam-deck-plugin-x86_64'
 PLUGIN_EXE=uuplugin
 PLUGIN_CONF=uu.conf
@@ -38,6 +40,7 @@ download_plugin() {
   url=$(cut -d, -f1 <<<"$info")
   md5=$(cut -d, -f2 <<<"$info")
   [ -n "$url" ] && [ -n "$md5" ] || return 1
+  md5=${md5,,}
   curl -fsS --retry 3 --connect-timeout 3 "$url" -o "$PLUGIN_TAR" || return 1
   if [ "$(md5sum "$PLUGIN_TAR" | cut -d' ' -f1)" != "$md5" ]; then
     rm -f "$PLUGIN_TAR"
