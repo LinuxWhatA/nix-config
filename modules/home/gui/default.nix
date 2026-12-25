@@ -15,6 +15,7 @@
     "max-thumbnailer.nix"
     "nomacs.nix"
     "packages.nix"
+    "png-trim.nix"
     "tracedraw.nix"
     "vscode.nix"
     "winc.nix"
