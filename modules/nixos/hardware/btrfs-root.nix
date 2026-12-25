@@ -100,14 +100,8 @@ in
     };
     fileSystems."/persist".neededForBoot = true;
 
-    services.btrfs.autoScrub = {
-      enable = true;
-      fileSystems = [
-        "/nix"
-        "/home"
-        "/persist"
-        "/var"
-      ];
-    };
+    # fileSystems 不显式列出：上游按 device 去重（同一块盘的多个子卷只 scrub 一次），
+    # 写死子卷列表会生成多个并发 btrfs-scrub@ 重复 scrub 同一文件系统。
+    services.btrfs.autoScrub.enable = true;
   };
 }
