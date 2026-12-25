@@ -10,21 +10,47 @@
   appimageTools,
   buildFHSEnv,
   fetchurl,
-  fetchzip,
   lib,
   makeWrapper,
+  stdenvNoCC,
   writeShellScript,
   writeText,
 }:
 let
   pname = "tracedraw";
-  version = "0.63.0";
+  version = "0.64.0";
 
-  # tar 顶层直接放两个二进制（无外层目录），故不能剥根
-  contents = fetchzip {
+  # 用 fetchurl 而非 fetchzip：GitHub Release API 直接给出压缩包的 asset digest，
+  # 更新脚本可只读接口、不必下载 65MB 的 tar.gz 去算解包后的 NAR 哈希；代价是构建时
+  # 多一层解包。这里锁定的正是压缩包本身的哈希，与接口 digest 一一对应。
+  tarball = fetchurl {
     url = "https://github.com/tracedraw/tracedraw/releases/download/v${version}/tracedraw-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-PT1h1Dm0gDv6S/IjVXFbUi1bfna8LQaDC6+O78YVUF4=";
-    stripRoot = false;
+    hash = "sha256-+5v1mcCDy2DwVIyRjfZtlOJCDbHfu4Kqvz4RCz5rx+k=";
+  };
+
+  # tar 顶层直接放两个二进制（无外层目录），故不能剥根；fetchurl 只得到压缩包，
+  # 这里解包成与原 fetchzip 相同的目录布局，供 FHS runScript 直接 exec 两个二进制。
+  contents = stdenvNoCC.mkDerivation {
+    pname = "tracedraw-unpacked";
+    inherit version;
+    src = tarball;
+
+    # tar 顶层直接是文件而没有目录，默认 unpackPhase 要求解出单一顶层目录，故手工解包。
+    unpackPhase = ''
+      runHook preUnpack
+      mkdir source
+      tar -xzf "$src" -C source
+      runHook postUnpack
+    '';
+    sourceRoot = "source";
+    dontConfigure = true;
+    dontBuild = true;
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out
+      cp -a ./. $out/
+      runHook postInstall
+    '';
   };
 
   # release tar.gz 不含桌面集成；desktop 与图标取上游源码 tag，避免为桌面集成再下载整套 AppImage。
@@ -61,7 +87,7 @@ buildFHSEnv {
   executableName = "tracedraw";
   nativeBuildInputs = [ makeWrapper ];
   extraInstallCommands = ''
-    # tar 布局若变化（多了外层目录），fetchzip 与安装仍会成功；这里提前失败，避免运行期 exec 不到。
+    # tar 布局若变化（多了外层目录），解包与安装仍会成功；这里提前失败，避免运行期 exec 不到。
     test -x ${contents}/tracedraw && test -x ${contents}/tracedraw-cli
     # bwrap launcher 藏成隐藏名，两个入口各包一层：GUI 侧 --unset 清掉可能从父 shell 泄漏来的
     # TRACEDRAW_ENTRY，CLI 侧 --set 显式设上；CLI 直连 bwrap、不经过 GUI 的 unset 层，互不干扰。

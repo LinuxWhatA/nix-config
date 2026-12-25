@@ -1,11 +1,13 @@
 #! /usr/bin/env nix-shell
-#! nix-shell -i bash --pure -p nix curl cacert jq yq-go
+#! nix-shell -i bash --pure -p nix curl cacert yq-go
 
 # 把本包的版本号与固定输出哈希升到上游最新。
 #
 # 版本只能问官网的 electron-builder generic manifest：CDN 上是纯版本号路径，没有
 # latest 别名；latest-linux.yml 里同时列着 x64 deb 的完整 URL 与 sha256。
 # 哈希直接由 manifest 的 sha256 转成 SRI，不必先下载 300 多 MB 的 deb。
+# 字段直接用 yq 查询而不是先转 JSON：sh 直接运行时用的是系统 yq，不认 yq-go 的
+# -o=json；contains/map/length 这类表达式在系统 yq 3.x 与 yq-go 4.x 下行为一致。
 set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")"
@@ -15,21 +17,19 @@ readonly asset_name="Qoder-CN-linux-amd64.deb"
 readonly pkg_file="default.nix"
 
 manifest=$(curl -fsSL --max-time 60 "$manifest_url")
-# manifest 是 YAML，先转 JSON 再交给 jq 取字段；yq-go 从 stdin 读需要显式给 -。
-manifest_json=$(printf '%s\n' "$manifest" | yq -o=json '.' -)
-version=$(jq -r '.version' <<<"$manifest_json")
+version=$(yq -r '.version' <<<"$manifest")
 [[ $version =~ ^[0-9]+(\.[0-9]+)+$ ]] || {
   echo "manifest 里的版本号不合法：${version}" >&2
   exit 1
 }
 
-count=$(jq --arg name "$asset_name" '[.files[] | select(.url | endswith("/" + $name))] | length' <<<"$manifest_json")
+count=$(yq -r ".files | map(select(.url | contains(\"/${asset_name}\"))) | length" <<<"$manifest")
 [[ $count == 1 ]] || {
   echo "manifest 里匹配 ${asset_name} 的条目有 ${count} 个（应为 1 个）" >&2
   exit 1
 }
-url=$(jq -r --arg name "$asset_name" '.files[] | select(.url | endswith("/" + $name)) | .url' <<<"$manifest_json")
-sha256=$(jq -r --arg name "$asset_name" '.files[] | select(.url | endswith("/" + $name)) | .sha256' <<<"$manifest_json")
+url=$(yq -r ".files[] | select(.url | contains(\"/${asset_name}\")) | .url" <<<"$manifest")
+sha256=$(yq -r ".files[] | select(.url | contains(\"/${asset_name}\")) | .sha256" <<<"$manifest")
 [[ $url == "https://static.qoder.com.cn/qoder-app/releases/${version}/${asset_name}" ]] || {
   echo "manifest 里的资产 URL 不符合预期：${url}" >&2
   exit 1

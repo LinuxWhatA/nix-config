@@ -57,12 +57,12 @@
   xdg-utils,
 }:
 let
-  version = "0.6.11";
+  version = "0.6.12";
 
   src = fetchurl {
     name = "Qoder-CN-linux-amd64.deb";
     url = "https://static.qoder.com.cn/qoder-app/releases/${version}/Qoder-CN-linux-amd64.deb";
-    hash = "sha256-01BB96ZB5ZON08OAeLNSrtkHkgb+MEaglO6ST4lJmqk=";
+    hash = "sha256-ydTOKfyjr18t+UuD7xSbR5JUqGVPp4AQBDNOC22hZo8=";
   };
 in
 stdenv.mkDerivation {
