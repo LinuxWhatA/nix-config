@@ -20,10 +20,10 @@
         search --no-floppy -s dev -f /OS/Windows.vhd
         probe -s dev_uuid -u $dev
         if [ "''${grub_platform}" = "efi" ]; then
-          linux /ntloader uuid=''${dev_uuid} vhd=/OS/windows.vhd
+          linux /ntloader uuid=''${dev_uuid} vhd=/OS/Windows.vhd
           initrd /initrd.cpio
         else
-          linux16 /ntloader uuid=''${dev_uuid} vhd=/OS/windows.vhd
+          linux16 /ntloader uuid=''${dev_uuid} vhd=/OS/Windows.vhd
           initrd16 /initrd.cpio
         fi;
       }

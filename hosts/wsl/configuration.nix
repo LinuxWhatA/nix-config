@@ -24,7 +24,7 @@
     suppressedSystemUnits = [ "proc-sys-fs-binfmt_misc.automount" ];
     services.systemd-binfmt.enable = false;
   };
-  services.envfs.enable = lib.mkForce false;
+  services.envfs.enable = false;
 
   # 交换与内存额度由 Windows 的 .wslconfig 管，guest 无磁盘 swap；boot.zswap 需要磁盘 swap 兜底，
   # 在此无意义，且会触发 zswap 模块的「需 swap 设备」断言
