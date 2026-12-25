@@ -10,6 +10,7 @@
     "dsh-desktop.nix"
     "firefox.nix"
     "heroic.nix"
+    "img-compress.nix"
     "kitty.nix"
     "mangohud.nix"
     "max-thumbnailer.nix"
