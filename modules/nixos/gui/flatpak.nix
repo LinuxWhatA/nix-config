@@ -7,7 +7,12 @@
 # packages/remotes），故 remote 与应用改用开机 oneshot 服务幂等落地。
 # 注意：该 unit 由 multi-user.target 拉起，仅在开机运行，nixos-rebuild switch
 # 不会触发它——改了安装逻辑需重启或手动 systemctl restart 才生效。
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   flatpakBin = "${config.services.flatpak.package}/bin/flatpak";
@@ -26,6 +31,9 @@ in
       "network-online.target"
     ];
     wants = [ "network-online.target" ];
+    # NetworkManager-wait-online 被 services/networking.nix 禁用，network-online.target
+    # 在 DNS 未就绪时就已到达；补一个解析探针并自等联网，避免首次 remote-add 直接失败变红。
+    path = [ pkgs.unixtools.getent ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -35,6 +43,11 @@ in
       TimeoutStartSec = "15min";
     };
     script = ''
+      # 等 DNS 就绪再继续，最多 60s；超时照常往下走让报错大声失败
+      for _ in $(seq 1 30); do
+        getent hosts dl.flathub.org >/dev/null 2>&1 && break
+        sleep 2
+      done
       # Cordial 官方 remote 只承载应用本体，其依赖的 org.gnome.Platform 50 运行时
       # 托管在 Flathub，故须先补 Flathub 远端并预装运行时，否则 install 报
       # "需要的运行时 ... 未找到"。
