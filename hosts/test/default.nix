@@ -11,6 +11,8 @@
     flake.config.nixosModules.base.zsh
     flake.config.nixosModules.base.users
     flake.config.nixosModules.base.openssh
+    # test 未经 base/default.nix 整体导入，显式补 nftables 以与实机保持同一防火墙后端
+    flake.config.nixosModules.base.nftables
   ];
 
   home-manager.users.${flake.config.me.username}.imports = [
