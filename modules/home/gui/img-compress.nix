@@ -6,7 +6,7 @@
 
 {
   home.packages = [ pkgs.imagemagick ];
-  
+
   xdg.dataFile."kio/servicemenus/img-compress.desktop" = {
     # KDE 只直接运行已授权的本地动作；Store 文件不能在点击时再补执行位。
     executable = true;

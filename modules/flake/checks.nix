@@ -9,7 +9,7 @@
 # 收录标准（奥卡姆剃刀）：只留"静默或延迟发生"的缺口——模块系统求值自会红的事、默认值本就
 # 如此的事、命名卫生、写错必由 Nix 报错的事都不占位。一条 check = 一个名字 + 一串缺口，
 # 统一走 mkCheck；缺口一次列全、drv 名固定，故 `nix build .#checks.<system>.<名字>` 任何时候
-# 都能解析，失败细节看构建日志。包级端到端测试（ai8-close）独立构建，不走 mkCheck。
+# 都能解析，失败细节看构建日志。包级端到端测试（ai8-close、max-thumbnail-gen 等）独立构建，不走 mkCheck。
 {
   config,
   lib,
@@ -353,6 +353,7 @@ in
     {
       checks = {
         ai8-close = pkgs.callPackage ../../packages/ai8-close/tests { };
+        max-thumbnail-gen = pkgs.callPackage ../../packages/max-thumbnail-gen/tests { };
         mxs-format = pkgs.callPackage ../../packages/mxs-format/tests { };
         host-baseline = mkCheck "host-baseline" hostGaps;
         repo-policy = mkCheck "repo-policy" repoPolicyGaps;

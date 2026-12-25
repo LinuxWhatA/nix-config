@@ -1,52 +1,32 @@
+# 单二进制内完成 OLE 属性读取、WMF/DIB 解码与同目录原子替换：省掉 Python/Pillow 的解释器冷启动
+# 与运行时闭包，也不再经 shell 二次 fork。二进制名与 max.thumbnailer 的 Exec 契约保持不变。
 {
   lib,
-  stdenvNoCC,
-  makeWrapper,
-  python3,
-  coreutils,
-  ...
+  rustPlatform,
 }:
-let
-  # 内嵌缩略图提取：olefile 读属性集（\x05SummaryInformation），Pillow 解 WMF 里的 DIB，纯 Python。
-  python = python3.withPackages (p: [
-    p.olefile
-    p.pillow
-  ]);
-in
-stdenvNoCC.mkDerivation {
+rustPlatform.buildRustPackage {
   pname = "max-thumbnail-gen";
-  version = "0-unstable-2026-11-25";
+  version = "0.1.0";
 
-  src = null;
-  dontUnpack = true;
+  src = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.unions [
+      ./Cargo.toml
+      ./Cargo.lock
+      ./src
+    ];
+  };
 
-  nativeBuildInputs = [ makeWrapper ];
+  cargoLock.lockFile = ./Cargo.lock;
 
-  installPhase = ''
-    runHook preInstall
-    mkdir -p $out/share/max-thumbnail-gen $out/bin
-
-    install -m755 ${./max-thumbnail-render.sh} $out/share/max-thumbnail-gen/max-thumbnail-render.sh
-    install -m644 ${./extract.py} $out/share/max-thumbnail-gen/extract.py
-    patchShebangs $out/share/max-thumbnail-gen/*.sh
-
+  # 默认 installPhase 只安装 bin/；KIO 从 share/thumbnailers 发现插件条目。
+  postInstall = ''
     install -Dm444 ${./max.thumbnailer} $out/share/thumbnailers/max.thumbnailer
-
-    # 把解释器与工具固定在包的闭包里，不依赖文件管理器继承的 PATH。
-    makeWrapper $out/share/max-thumbnail-gen/max-thumbnail-render.sh \
-      $out/bin/max-thumbnail-render \
-      --set PATH "${
-        lib.makeBinPath [
-          python
-          coreutils
-        ]
-      }"
-    runHook postInstall
   '';
 
-  meta = with lib; {
+  meta = {
     description = "3ds Max .max 缩略图：从内嵌 SummaryInformation 属性集提取（KDE 缓存）";
-    license = licenses.gpl3Plus;
+    license = lib.licenses.gpl3Plus;
     mainProgram = "max-thumbnail-render";
     platforms = [ "x86_64-linux" ];
   };
