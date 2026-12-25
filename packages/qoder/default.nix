@@ -157,7 +157,7 @@ stdenv.mkDerivation {
     homepage = "https://qoder.cn";
     changelog = "https://changelog.qoder.cn/ide";
     license = licenses.unfree;
-    mainProgram = "qoder";
+    mainProgram = "qoder-cn";
     platforms = [ "x86_64-linux" ];
     sourceProvenance = with sourceTypes; [ binaryNativeCode ];
   };
