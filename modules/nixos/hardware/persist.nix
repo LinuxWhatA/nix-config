@@ -18,11 +18,6 @@
     directories = [
       "/etc/NetworkManager/system-connections"
       "/srv"
-      # 当 / 为 tmpfs 时，/tmp 占用内存，Nix 构建易 OOM
-      "/tmp"
     ];
   };
-
-  # 配合持久化的 "/tmp"：每次启动清空，否则落盘的 /tmp 残留会跨重启累积。
-  boot.tmp.cleanOnBoot = true;
 }
