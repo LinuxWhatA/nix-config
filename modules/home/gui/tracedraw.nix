@@ -3,7 +3,7 @@
 #       share/applications 经 XDG_DATA_DIRS 对 KDE 可见。
 # 取舍：双击 .cdr 经 home-manager 的 xdg.mimeApps 写 ~/.config/mimeapps.list（用户级，优先于系统
 #       /etc/xdg/mimeapps.list，故不占系统层）。
-{ pkgs, ... }:
+{ pkgs, lib, ... }:
 
 {
   home.packages = [
@@ -63,7 +63,7 @@
   #
   # 只在用户已有显式白名单时追加：键缺失时 Dolphin 用 KIO::PreviewJob::defaultPlugins()（全部可用
   # 插件，自动包含 tracedraw），写成 ",tracedraw" 会让键存在并顶掉默认列表，反而禁用其它预览。
-  home.activation.tracedrawDolphinThumbnailer = ''
+  home.activation.tracedrawDolphinThumbnailer = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     kreadconfig6=${pkgs.kdePackages.kconfig}/bin/kreadconfig6
     kwriteconfig6=${pkgs.kdePackages.kconfig}/bin/kwriteconfig6
     if $kreadconfig6 --file dolphinrc --group PreviewSettings --dump 2>/dev/null | grep -qE '^[[:space:]]*Plugins:'; then

@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   home = {
@@ -20,10 +20,12 @@
       source = "${pkgs.dwproton-bin.steamcompattool}";
     };
 
-    activation.heroicSettings = pkgs.mergeJson ".config/heroic/config.json" {
-      defaultSettings = {
-        checkForUpdatesOnStartup = false;
-      };
-    };
+    activation.heroicSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+      pkgs.mergeJson ".config/heroic/config.json" {
+        defaultSettings = {
+          checkForUpdatesOnStartup = false;
+        };
+      }
+    );
   };
 }

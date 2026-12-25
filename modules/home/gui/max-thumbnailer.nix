@@ -4,7 +4,7 @@
 # 前提：MIME application/x-wine-extension-max 由 wine-3dsmax install-launcher 写入
 #       ~/.local/share/mime（env.sh 禁用了 winemenubuilder，不由 Wine 自己导出）；没跑过
 #       install-launcher 时文件管理器认不出 .max，白名单也不会生效。
-{ pkgs, ... }:
+{ pkgs, lib, ... }:
 
 {
   # 包与模块同生同灭：max-thumbnail-gen 自带 share/thumbnailers/max.thumbnailer，模块自装
@@ -19,7 +19,7 @@
   # 关键：Plugins 键缺失时 Dolphin 用 KIO::PreviewJob::defaultPlugins()（全部可用插件，自动包含
   # max），所以只应在用户已有显式白名单时追加；若写成 ",max"，键一旦存在就会顶掉默认列表，
   # 新机器/删掉 dolphinrc 后所有默认预览都会消失。
-  home.activation.maxThumbnailerDolphin = ''
+  home.activation.maxThumbnailerDolphin = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     kreadconfig6=${pkgs.kdePackages.kconfig}/bin/kreadconfig6
     kwriteconfig6=${pkgs.kdePackages.kconfig}/bin/kwriteconfig6
     if $kreadconfig6 --file dolphinrc --group PreviewSettings --dump 2>/dev/null | grep -qE '^[[:space:]]*Plugins:'; then
