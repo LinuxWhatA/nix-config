@@ -30,6 +30,8 @@ stdenv.mkDerivation {
 
   meta = {
     description = "从 Windows SYSTEM 配置单元读取蓝牙配对密钥，输出 BlueZ info 格式";
+    license = lib.licenses.mit;
+    mainProgram = "bt-keys-info";
     platforms = lib.platforms.linux;
   };
 }

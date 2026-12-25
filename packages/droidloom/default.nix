@@ -63,6 +63,7 @@ stdenvNoCC.mkDerivation {
     description = "Droidloom runtime and Android image payload (upstream Arch packages)";
     homepage = "https://github.com/denialwm/droidloom";
     license = lib.licenses.gpl3Plus;
+    sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
     platforms = lib.platforms.linux;
     mainProgram = "droidloomctl";
   };
