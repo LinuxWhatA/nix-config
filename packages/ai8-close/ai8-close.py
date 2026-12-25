@@ -37,9 +37,6 @@ import sys
 import tempfile
 from decimal import Decimal
 
-KDIALOG = "@KDIALOG@"
-NOTIFY_SEND = "@NOTIFY_SEND@"
-
 CREATOR = "%%Creator: TraceDraw"
 AI_HEADER = "%!PS-Adobe"
 AI8_VERSION = "%%AI8_CreatorVersion: 8.0"
@@ -242,40 +239,25 @@ def write_result(name, fixed, original, added, out, backup):
 def notify(message):
     """没有终端时用桌面气泡报结果（只在 --notify 时调）。
 
-    kdialog 走 Plasma 自己的通知服务；notify-send 要有 libnotify。store 路径优先，其次是
-    PATH 上的同名程序（源码版直接 python3 跑时走这条），同一程序只试一次。
+    notify-send 走 freedesktop 通知服务（Plasma 的通知中心也由它接管），不像 kdialog 的
+    passivepopup 只是个不经通知服务的普通弹窗。装出来的命令由 wrapper 把 libnotify 放进
+    PATH，源码版直接跑则用调用者自己的 PATH。
     """
-    title = "TraceDraw AI 闭合线"
-    kdialog = ["--passivepopup", message, "5"]
-    notifier = [title, message]
-    # store 路径排前面（Dolphin 启动的环境不一定有 PATH），PATH 上的同名程序只是兜底；
-    # 两者可能指向同一个程序，故下面按 realpath 去重。
-    candidates = [
-        (KDIALOG, kdialog),
-        (NOTIFY_SEND, notifier),
-        (shutil.which("kdialog"), kdialog),
-        (shutil.which("notify-send"), notifier),
-    ]
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
-        # 通知服务靠 D-Bus；没有它时两个程序各自只会吃到超时，右键动作就被吊住几秒。
+        # 通知服务靠 D-Bus；没有它时 notify-send 只会吃到超时，右键动作就被吊住几秒。
         return
-    seen = set()
-    for prog, args in candidates:
-        if not prog or not os.path.exists(prog):
-            continue
-        cmd = [prog] + args
-        key = os.path.realpath(cmd[0])
-        if key in seen:
-            continue
-        seen.add(key)
-        try:
-            done = subprocess.run(
-                cmd, check=False, timeout=2, stderr=subprocess.DEVNULL
-            )
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if done.returncode == 0:
-            return
+    prog = shutil.which("notify-send")
+    if prog is None:
+        return
+    try:
+        subprocess.run(
+            [prog, "TraceDraw AI 闭合线", message],
+            check=False,
+            timeout=2,
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def parse(args):

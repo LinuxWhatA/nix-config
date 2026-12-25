@@ -2,7 +2,11 @@
 # 夹具把「--check 发现 → 补线位置正确 → 幂等 → 别家 .ai 不碰 → 权限保留」串成一次构建，
 # 由 modules/flake/checks.nix 挂进 `nix flake check`。夹具模仿 TraceDraw 的真实输出：两段
 # 子路径共用一个绘制算子、都没有回到起点。
-{ runCommand, ai8-close }:
+{
+  runCommand,
+  ai8-close,
+  libnotify,
+}:
 runCommand "ai8-close.check" { nativeBuildInputs = [ ai8-close ]; } ''
   set -eu
   work=$(mktemp -d)
@@ -44,6 +48,18 @@ runCommand "ai8-close.check" { nativeBuildInputs = [ ai8-close ]; } ''
   expect 2 ai8-close --check
   expect 2 ai8-close -o out.ai a.ai b.ai
   expect 3 ai8-close --check missing.ai
+
+  # wrapper 必须把 libnotify 放进 PATH：Dolphin 启动的环境不保证有 notify-send。
+  grep -Fq ${libnotify}/bin "$(command -v ai8-close)"
+
+  # --notify 没有 D-Bus 时要立刻返回，退出码与输出不因弹通知而改变（GUI 动作会带它）。
+  cp b.ai e.ai
+  set +e
+  env -u DBUS_SESSION_BUS_ADDRESS ai8-close --notify --check e.ai > notify.txt
+  code=$?
+  set -e
+  [ "$code" -eq 3 ] || { echo "--notify 缺 D-Bus 时应保持退出码 3，实际 $code" >&2; exit 1; }
+  grep -q '跳过' notify.txt
 
   printf '%%!PS-Adobe-3.0\n%%%%Creator: TraceDraw\n%%%%AI8_CreatorVersion: 8.0\n0 0 m\n10 10 L\nf\n' > c.ai
   chmod 640 c.ai
