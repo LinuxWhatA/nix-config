@@ -7,6 +7,7 @@
   xdg.mimeApps.enable = true;
 
   imports = map (fn: ./${fn}) [
+    "clash.nix"
     "dsh-desktop.nix"
     "firefox.nix"
     "heroic.nix"
