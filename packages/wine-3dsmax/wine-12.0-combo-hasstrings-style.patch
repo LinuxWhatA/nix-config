@@ -1,0 +1,44 @@
+--- a/dlls/comctl32_v6/combo.c
++++ b/dlls/comctl32_v6/combo.c
+@@ -130,7 +130,9 @@
+        /* some braindead apps do try to use scrollbar/border flags */
+ 
+ 	lphc->dwStyle = style & ~(WS_BORDER | WS_HSCROLL | WS_VSCROLL);
+-        SetWindowLongW( hwnd, GWL_STYLE, style & ~(WS_BORDER | WS_HSCROLL | WS_VSCROLL) );
++	if( !(style & (CBS_OWNERDRAWFIXED | CBS_OWNERDRAWVARIABLE)) )
++	      lphc->dwStyle |= CBS_HASSTRINGS;
++        SetWindowLongW( hwnd, GWL_STYLE, lphc->dwStyle );
+ 
+ 	/*
+ 	 * We also have to remove the client edge style to make sure
+@@ -139,8 +141,6 @@
+         SetWindowLongW( hwnd, GWL_EXSTYLE,
+                         GetWindowLongW( hwnd, GWL_EXSTYLE ) & ~WS_EX_CLIENTEDGE );
+ 
+-	if( !(style & (CBS_OWNERDRAWFIXED | CBS_OWNERDRAWVARIABLE)) )
+-              lphc->dwStyle |= CBS_HASSTRINGS;
+ 	if( !(GetWindowLongW( hwnd, GWL_EXSTYLE ) & WS_EX_NOPARENTNOTIFY) )
+ 	      lphc->wState |= CBF_NOTIFY;
+ 
+--- a/dlls/user32/combo.c
++++ b/dlls/user32/combo.c
+@@ -131,7 +131,9 @@
+        /* some braindead apps do try to use scrollbar/border flags */
+ 
+ 	lphc->dwStyle = style & ~(WS_BORDER | WS_HSCROLL | WS_VSCROLL);
+-        SetWindowLongW( hwnd, GWL_STYLE, style & ~(WS_BORDER | WS_HSCROLL | WS_VSCROLL) );
++	if( !(style & (CBS_OWNERDRAWFIXED | CBS_OWNERDRAWVARIABLE)) )
++	      lphc->dwStyle |= CBS_HASSTRINGS;
++        SetWindowLongW( hwnd, GWL_STYLE, lphc->dwStyle );
+ 
+ 	/*
+ 	 * We also have to remove the client edge style to make sure
+@@ -140,8 +142,6 @@
+         SetWindowLongW( hwnd, GWL_EXSTYLE,
+                         GetWindowLongW( hwnd, GWL_EXSTYLE ) & ~WS_EX_CLIENTEDGE );
+ 
+-	if( !(style & (CBS_OWNERDRAWFIXED | CBS_OWNERDRAWVARIABLE)) )
+-              lphc->dwStyle |= CBS_HASSTRINGS;
+ 	if( !(GetWindowLongW( hwnd, GWL_EXSTYLE ) & WS_EX_NOPARENTNOTIFY) )
+ 	      lphc->wState |= CBF_NOTIFY;
+ 

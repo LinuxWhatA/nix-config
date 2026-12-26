@@ -98,6 +98,12 @@ let
         # menu.c/spec/头文件三处、去掉其 tests 段；另为本地加的 ?: 与 || 优先级加了一对括号
         # （不改语义，纯消除歧义）。上游若自己实现，这条要删。
         patch -p1 --batch -i ${./wine-12.0-calc-popup-position.patch} || exit 1
+        # 3ds Max 的 Win32 皮肤（UIControls.dll）只在窗口样式带 CBS_HASSTRINGS 时才给 ComboBox 画
+        # 选中项文字；非 owner-draw 的组合框 Windows 创建时会把该位写进 GWL_STYLE，Wine 只加在内部
+        # dwStyle 上、窗口样式仍是模板原样（对话框模板通常不带 0x200），Max 读 GetWindowLongW 得到
+        # 的样式落进 ownerdraw 分支，于是“单位设置”等对话框里的下拉框只剩空框，展开列表却正常。
+        # 把内部标记同步回 GWL_STYLE。上游若自行修正，这条要删。
+        patch -p1 --batch -i ${./wine-12.0-combo-hasstrings-style.patch} || exit 1
       '';
     });
 
