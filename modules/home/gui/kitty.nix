@@ -30,7 +30,8 @@
       scrollback_lines = 10000;
 
       # 标签栏
-      tab_title_template = "[{index}] {title}";
+      # zsh 集成把整行命令写进标题，前导环境变量赋值会占满标签栏，交给 draw_title 剥离
+      tab_title_template = "{custom}";
       tab_bar_edge = "top";
       tab_bar_style = "powerline";
       tab_powerline_style = "slanted";
@@ -45,5 +46,19 @@
   # 配置 Xfce 默认终端,解决 Thunar 调用终端的问题
   xdg.configFile."xfce4/helpers.rc".text = ''
     TerminalEmulator=kitty
+  '';
+  # custom 模板走这里处理标题：去掉命令前导的 VAR=value 赋值
+  xdg.configFile."kitty/tab_bar.py".text = ''
+    import re
+    _ENV_ASSIGN = re.compile(
+        r"""^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S+)\s+)+"""
+    )
+    def draw_title(data):
+        title = data.get("title", "")
+        cleaned = _ENV_ASSIGN.sub("", title).strip()
+        if not cleaned:
+            tab = data.get("tab")
+            cleaned = getattr(tab, "active_exe", "") or "kitty"
+        return f"{data.get('index', '?')}:{cleaned[:24]}"
   '';
 }
