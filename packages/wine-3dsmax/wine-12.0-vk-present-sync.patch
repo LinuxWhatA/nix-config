@@ -1,0 +1,37 @@
+--- a/dlls/win32u/vulkan.c
++++ b/dlls/win32u/vulkan.c
+@@ -795,6 +795,13 @@
+     vulkan_object_init_ptr( &device->obj, (UINT_PTR)host_device, &client_device->obj );
+     device->physical_device = physical_device;
+
++    if (device->extensions.has_VK_KHR_present_wait)
++    {
++        const VkPhysicalDevicePresentWaitFeaturesKHR *features = find_next_struct( create_info->pNext,
++                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR );
++        device->extensions.has_VK_KHR_present_wait = features && features->presentWait;
++    }
++
+ #define USE_VK_FUNC( name )                                                          \
+     device->p_##name = (void *)p_vkGetDeviceProcAddr( device->host.device, #name );  \
+     if (!device->p_##name) TRACE( "Device proc %s not found.\n", #name );
+@@ -2089,6 +2096,20 @@
+         struct surface *surface = swapchain->surface;
+         RECT client_rect;
+
++        /* X11 离屏子窗靠一次 blit 上屏，提交返回不代表源窗口已经换帧。 */
++        if (swapchain_res >= VK_SUCCESS && device->extensions.has_VK_KHR_present_wait &&
++            ReadNoFence( &surface->client->offscreen ))
++        {
++            const VkPresentIdKHR *ids = find_next_struct( present_info->pNext, VK_STRUCTURE_TYPE_PRESENT_ID_KHR );
++
++            if (ids && ids->pPresentIds && ids->pPresentIds[i])
++            {
++                VkResult wait = device->p_vkWaitForPresentKHR( device->host.device, swapchains[i],
++                                                               ids->pPresentIds[i], 100000000 );
++                if (wait != VK_SUCCESS) WARN( "Present wait for window %p returned %d.\n", surface->hwnd, wait );
++            }
++        }
++
+         client_surface_present( surface->client );
+
+         if (swapchain_res < VK_SUCCESS) continue;

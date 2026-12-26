@@ -72,6 +72,10 @@ let
         # 最后一帧盖成白色——悬停、菜单、浮动面板掠过时闪白。透明窗口仍不遮挡兄弟窗口，但自己的
         # 自定义像素格式客户区要照常从父表面里扣掉。
         patch -p1 --batch -i ${./wine-12.0-clip-pixel-format.patch} || exit 1
+        # X11 离屏视口若在换帧前被复制，静止的对齐预览就会一直落后一帧。只等 DXVK 这一帧的
+        # 呈现 ID，不清空整个设备；等待上限 100 ms，避免窗口被遮挡时无限阻塞。验证见
+        # docs/wine-3dsmax-align-preview-lag.md。
+        patch -p1 --batch --fuzz=0 -i ${./wine-12.0-vk-present-sync.patch} || exit 1
         # 从 dolphin/thunar 拖 .max 到主窗口，3ds Max 会在 IDropTarget::Drop 里同步弹
         # "打开/合并"菜单；handle_xdnd_drop_event 是跑在 X 事件处理栈里的，current_event
         # 非空时 X11DRV_ProcessEvents 把 mask 清成 0，菜单的嵌套消息循环因此读不到任何
