@@ -17,13 +17,13 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "fsearch";
-  version = "0.3.2";
+  version = "0.3.3";
 
   src = fetchFromGitHub {
     owner = "cboxdoerfer";
     repo = "fsearch";
     rev = finalAttrs.version;
-    hash = "sha256-IdcNjlloyJEGZ1BbGxaeLGUiDhrku9fIXM45LwQ8iRc=";
+    hash = "sha256-6rHreuXFw7YNiO9e6A5R5dfXoxag0XQfRgYPk5KBMpI=";
   };
 
   nativeBuildInputs = [
