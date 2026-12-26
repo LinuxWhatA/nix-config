@@ -22,5 +22,6 @@
     trae
     qoder
     workbuddy
+    zcode
   ];
 }
